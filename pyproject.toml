@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ppt-font-checker"
+version = "0.2.9"
+description = "Offline PPTX font inspection and repair for Chinese, Japanese, Korean and English"
+requires-python = ">=3.11"
+dependencies = ["lxml>=5.0,<7", "fastapi>=0.111,<1", "uvicorn>=0.30,<1"]
+
+[project.optional-dependencies]
+mcp = ["mcp==1.30.0"]
+dev = ["httpx>=0.27,<1", "python-pptx>=1.0,<2", "pyinstaller>=6,<7"]
+
+[project.scripts]
+ppt-font-checker = "font_checker.__main__:main"
+ppt-font-checker-mcp = "font_checker.mcp_server:main"
+ppt-font-checker-bridge = "font_checker.bridge:main"
+
+[tool.setuptools.packages.find]
+include = ["font_checker*"]
+
+[tool.setuptools.package-data]
+font_checker = ["static/*"]

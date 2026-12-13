@@ -1,0 +1,24 @@
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+build/
+dist/
+*.spec
+.DS_Store
+
+# Machine-specific configuration and local sessions
+/mcp-config.json
+/preferences.json
+/fonts.json
+/connection.json
+/mcp_tasks/
+.env
+.env.*
+*.pem
+*.key
+
+# Keep real presentations and generated reports local
+*.[pP][pP][tT][xX]
+!examples/四语言字体测试.pptx
+*_字体检查报告.csv

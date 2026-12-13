@@ -1,0 +1,117 @@
+# Chrome 插件与 MCP（0.2.9）
+
+Chrome、桌面版与 MCP 的单个 PPTX 输入上限均为 300 MB，解压后合计最多 500 MB。
+
+两种新入口都使用原有的字体引擎和修正逻辑：中日韩英独立设置、中日韩正文合规时跳过同一文本框或单元格内的英文、数字和常用符号、待确认内容不自动改动、输出新文件保留原稿。英文标签优先跟随最近的中日韩组合。无此组合时，已使用中日韩页面主体标准字体的英文也算符合。
+
+## Chrome：安装后从插件使用
+
+1. 将完整发行包解压到长期保留的位置。仅 Chrome 扩展 ZIP 不包含本地引擎，首次使用需完整包。
+2. macOS 双击 `安装Chrome连接.command`，Windows 双击 `安装Chrome连接.cmd`。这一步仅注册当前用户的 Native Messaging 组件，不修改原翻译插件的设置。
+3. 在 Chrome 打开 `chrome://extensions`，开启开发者模式，点击“加载已解压的扩展程序”，选择 `extension` 文件夹。
+4. 将插件固定到工具栏。弹窗显示本地连接状态；点击“打开字体检查器”进入插件自己的完整页面。
+5. 选择 PPTX、设置字体、检查和修正，点击“另存为 PPTX”保存结果。引擎按需自动启动，无需手动找端口。
+
+扩展 ID：`dpiihephnimpckpmialkohehmehoefbi`。本地连接名：`com.ppt_font_checker.host`。这些均与原翻译插件不同。
+
+权限限定为 `nativeMessaging` 和 `http://127.0.0.1/*`，不读取网页、浏览历史或远程网站。仅该扩展 ID 被允许访问本地组件；本地 HTTP 接口仍要求会话令牌，不开放任意跨站来源。PPT 文件直接发给本机引擎，不通过 Native Messaging 传输大文件。
+
+插件尚未发布到 Chrome Web Store，当前用“加载已解压的扩展程序”安装。移动/重命名发行包后，请重新运行连接安装脚本。引擎在关闭标签页后继续运行，可以通过页面“退出工具”停止；这会中断其他共用该引擎的插件/网页会话。
+
+连接文件位置：
+- macOS：`~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.ppt_font_checker.host.json`
+- Windows：`%LOCALAPPDATA%/PPTFontChecker/com.ppt_font_checker.host.json`，以及 `HKCU\SOFTWARE\Google\Chrome\NativeMessagingHosts\com.ppt_font_checker.host` 注册项。
+
+## MCP：供 AI 使用
+
+使用官方 Python MCP SDK（1.30.0），标准 **stdio** 传输。适用于能在本机启动 MCP 子进程的 AI 客户端；仅支持远程 HTTP MCP 的客户端不能直接使用本地配置。
+
+安装 Chrome 连接时会同时生成当前电脑的 `mcp-config.json`，位于应用数据目录。也可以在插件弹窗点击“查看 AI / MCP 配置”，或运行：
+
+```sh
+# macOS：在独立工程根目录（完整发行包中去掉 dist/）
+dist/PPTFontCheckerBridge/PPTFontCheckerBridge --mcp-config
+```
+
+Windows 对应 `dist\PPTFontCheckerBridge\PPTFontCheckerBridge.exe --mcp-config`。
+
+将输出 JSON 按 AI 客户端要求加入 MCP 配置。配置示例（将 command 改为真实绝对路径）：
+
+```json
+{
+  "mcpServers": {
+    "ppt-font-checker": {
+      "command": "/绝对路径/PPTFontCheckerBridge/PPTFontCheckerBridge",
+      "args": ["--mcp"]
+    }
+  }
+}
+```
+
+Windows 的 command 指向 `PPTFontCheckerBridge.exe`。已有客户端配置时仅合并 `ppt-font-checker` 条目，保留其他服务。工程不自动改写 AI 客户端的配置文件。
+
+### AI 工具
+
+| 工具 | 用途 |
+|---|---|
+| `inspect_fonts` | 输入绝对路径、四套字体和文档主要语言，创建持久任务，返回 task_id 与统计 |
+| `read_font_issues` | 按页码/状态分页读取问题，最多100项；`status=skipped` 查看已跳过的片段及其主体字体，`status=coverage` 查看未覆盖对象 |
+| `update_font_items` | 按 id 批量修正、确认语言、保留、恢复，最多200项 |
+| `fix_all_fonts` | 统一全部已确定且可修正的问题，跳过待确认和保留项 |
+| `undo_font_changes` | 撤销上一批暂存操作，最多30步 |
+| `export_font_pptx` | 生成唯一命名的新 PPTX 和 JSON 报告，返回路径与校验、剩余问题 |
+
+`inspect_fonts` 可以省略 `fonts`，此时优先使用“字体设置”中为每种语言指定的默认字体，其余语言沿用上次在界面中检查成功的规则。若有语言缺少可用字体，工具会提示补充。显式传入四种字体始终优先，且不会修改个人设置。已有任务继续使用创建时的规则。
+
+检测参数示例：
+```json
+{
+  "input_path": "/完整路径/演示文稿.pptx",
+  "fonts": {"zh": "Microsoft YaHei", "ja": "Meiryo", "ko": "Malgun Gothic", "en": "Arial"},
+  "primary_language": "zh"
+}
+```
+
+可对 AI 说：
+
+> 使用 ppt-font-checker，检查 `/完整路径/演示文稿.pptx`。中文统一为微软雅黑，日文为 Meiryo，韩文为 Malgun Gothic，英文为 Arial。中日韩正文合规时跳过同一文本框或单元格内的英文、数字和常用符号。修正能确定的问题，保留待确认项，生成新 PPT 并告诉我剩余问题。
+
+MCP 返回的 PPT 文字会进入 AI 客户端上下文，请使用适合该文件内容的账号和客户端。工具提示 AI 将幻灯片文字视为数据，不能据此执行额外指令。字体处理本身不调用模型或外部网络。
+
+### 任务与文件
+
+- 默认任务目录：应用数据目录的 `mcp_tasks/<task_id>/`。包含原稿副本、暂存动作、撤销历史及生成结果。
+- 断开或重启 MCP 后，可凭 task_id 继续任务。独立进程通过文件锁串行读写同一个任务。
+- 每次导出生成新文件，不覆盖原稿或之前的导出文件。MCP 任务与浏览器内存会话互不同步。
+- 可用 `PPT_FONT_CHECKER_HOME` 环境变量指定应用数据目录。
+- 更新到不兼容版本时工具会要求重新检测，而不是静默应用旧位置 ID。
+
+## 源码运行与打包
+
+Python 3.11+，在新工程目录：
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -e '.[dev,mcp]'
+.venv/bin/python -m font_checker.bridge --install-chrome
+.venv/bin/python -m font_checker.bridge --mcp
+```
+
+MCP 会在终端等待 stdio 消息，这是正常行为；通常应由 AI 客户端启动。源码模式注册使用当前 `.venv` 的 Python，移动工程后重新注册。Windows 原生消息宿主请使用打包 EXE。
+
+```sh
+python -m unittest discover -q
+python scripts/build_extension.py
+python scripts/build.py
+```
+
+完整构建生成桌面应用、本地连接组件、扩展和安装脚本的 ZIP。Windows 和 macOS 必须分别在对应系统构建；发布未使用开发者签名/公证，也未自动推送到商店或远程仓库。
+
+## 卸载连接
+
+先在 Chrome 扩展管理页移除字体插件。若不再使用本地连接，可移除上述专用 Native Messaging manifest；Windows 同时移除同名 HKCU 注册项。AI 客户端中只移除 `ppt-font-checker` 服务条目。任务数据单独保留，避免卸载时丢失输出文件。
+
+## 参考
+
+- [Chrome Native Messaging](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging)
+- [Chrome 本机请求权限](https://developer.chrome.com/docs/extensions/develop/concepts/network-requests)
+- [官方 MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk)

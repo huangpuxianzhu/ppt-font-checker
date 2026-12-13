@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "PPT 字体检查与统一",
+  "description": "中日韩英分别设置字体，主体合规时跳过混排英文、数字和常用符号，本机检测、修正并导出 PPTX。",
+  "version": "0.2.9",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA3lpZOy7r8/UT43KNDcd5VZNJ17kJgsiac+/l21bdJXVWDoW6HeDHNsFkTf7nPXlJUXXFKEUrvz8nJSaVOdvULf7SpVanHnnUI1P0Z1Q+ONfsgCNpt0yTT0x1nTFz3z9cObC7skjwLDcEn/UXNLhSbmHpG0bem3zP95uwL/sYPWRJ2+CdBVeJ6DwpE+v/QGda6AAYkjmS529wIR+NVIPUoVFzEOLPkM0c4IB4DLpd8BYz1l/yxyoAw+YK+1fwwpBRr3rrNKgq0ln2AcxFooGD9xD8wHyeKzV0m6To7v/jXvwPE0TcswcryvXSNv0FMHUb5Bbla/sFZfH/KABv984mDwIDAQAB",
+  "action": {
+    "default_title": "PPT 字体检查器",
+    "default_popup": "popup.html"
+  },
+  "permissions": [
+    "nativeMessaging"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1/*"
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'; connect-src http://127.0.0.1:*"
+  }
+}
