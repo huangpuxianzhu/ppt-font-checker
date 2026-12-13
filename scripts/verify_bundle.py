@@ -8,6 +8,7 @@ from pathlib import Path
 import struct
 import subprocess
 import sys
+import time
 from tempfile import TemporaryDirectory
 from urllib.parse import urlencode, unquote
 from urllib.request import Request, urlopen
@@ -94,6 +95,15 @@ def main():
             asyncio.run(verify_mcp(bridge,env,sample))
         finally:
             urlopen(Request(connection['base']+'/api/shutdown',method='POST',headers={'X-Session-Token':connection['token']})).read()
+            # The Windows service briefly holds its log open after responding.
+            for _ in range(100):
+                if not (Path(folder) / "connection.json").exists():
+                    try:
+                        (Path(folder) / "service.log").unlink(missing_ok=True)
+                        break
+                    except PermissionError:
+                        pass
+                time.sleep(0.1)
 
 
 if __name__=='__main__':main()

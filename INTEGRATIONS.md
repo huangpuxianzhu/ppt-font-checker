@@ -6,7 +6,7 @@ Chrome、桌面版与 MCP 的单个 PPTX 输入上限均为 300 MB，解压后�
 
 ## Chrome：安装后从插件使用
 
-1. 将完整发行包解压到长期保留的位置。仅 Chrome 扩展 ZIP 不包含本地引擎，首次使用需完整包。
+1. 安装后进入应用目录。macOS 为 `/Applications/PPTFontChecker`，Windows 默认为 `%LOCALAPPDATA%\Programs\PPTFontChecker`。使用完整 ZIP 时先解压到长期保留的位置。
 2. macOS 双击 `安装Chrome连接.command`，Windows 双击 `安装Chrome连接.cmd`。这一步仅注册当前用户的 Native Messaging 组件，不修改原翻译插件的设置。
 3. 在 Chrome 打开 `chrome://extensions`，开启开发者模式，点击“加载已解压的扩展程序”，选择 `extension` 文件夹。
 4. 将插件固定到工具栏。弹窗显示本地连接状态；点击“打开字体检查器”进入插件自己的完整页面。
@@ -102,9 +102,10 @@ MCP 会在终端等待 stdio 消息，这是正常行为；通常应由 AI 客�
 python -m unittest discover -q
 python scripts/build_extension.py
 python scripts/build.py
+python scripts/installer.py
 ```
 
-完整构建生成桌面应用、本地连接组件、扩展和安装脚本的 ZIP。Windows 和 macOS 必须分别在对应系统构建；发布未使用开发者签名/公证，也未自动推送到商店或远程仓库。
+在目标平台先生成完整 ZIP，再生成原生安装包并验证。桌面应用、Chrome 连接组件、扩展和 MCP 均已包含。Chrome 扩展需要手动加载。
 
 ## 卸载连接
 

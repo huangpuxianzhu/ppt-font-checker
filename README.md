@@ -8,15 +8,18 @@
 
 新增 Chrome Manifest V3 扩展、本地 Native Messaging 连接组件和 6 个 MCP 工具。插件在独立的 Chrome 标签页中提供完整界面，MCP 可供支持本机 stdio 的 AI 客户端调用。插件/桌面会话与 MCP 任务各自独立，复用同一套检测和修正逻辑。安装步骤、权限及工具说明见 [INTEGRATIONS.md](INTEGRATIONS.md)。
 
-## 普通用户启动
+## 安装与启动
 
-- **macOS**：双击 `dist/PPTFontChecker.app`，或工程根目录的 `start.command`。本次生成的应用适用于 Apple Silicon；Intel Mac 可在 Intel 环境运行同一打包脚本生成对应版本。
-- **Windows**：在 Windows 上按下面步骤生成发行包后，解压 ZIP，双击 `PPTFontChecker/PPTFontChecker.exe`。保留整个目录，不要只拷贝 EXE。当前工程也提供 `start.cmd`。
-- 启动后自动打开默认浏览器中的独立页面；仅监听 `127.0.0.1`，不依赖互联网，不需要安装 PowerPoint 进行字体设置检查。
-- 退出时点击页面右上角“退出工具”。关闭网页不会终止后台服务；暂存修改在刷新页面或退出后不可恢复。
-- 已打包的版本不要求用户安装 Python。源码运行首次安装依赖需要联网；之后运行离线。
+在 [GitHub Releases](https://github.com/huangpuxianzhu/ppt-font-checker/releases) 选择对应平台的安装包。两种安装包都包含桌面应用、Chrome 扩展和 MCP 组件，无需另装 Python。
 
-macOS 应用是本地构建的开发预览版，未作 Apple Developer ID 签名和公证；Windows 发行包尚需在 Windows 上构建和验证。当前未提供正式安装器或自动更新。
+| 平台 | 安装包 | 启动方式 |
+| --- | --- | --- |
+| macOS · Apple Silicon | `macOS-arm64.pkg` 结尾 | 安装后打开 `/Applications/PPTFontChecker/PPTFontChecker.app` |
+| Windows 10/11 · x64 | `Windows-x64-Setup.exe` 结尾 | 按当前用户安装，在开始菜单打开 PPT Font Checker |
+
+- macOS 安装包未经 Apple Developer ID 签名和公证，Windows 安装包未做 Authenticode 签名。系统可能显示安全提示或阻止运行。发布页提供 SHA-256 校验文件。
+- 启动后默认浏览器会打开本机页面。工具仅监听 `127.0.0.1`，可离线使用。退出时点击右上角“退出工具”，关闭网页不会停止服务。刷新或退出前请保存修改。
+- Chrome 和 MCP 按需配置，安装器不会更改浏览器或 AI 客户端的设置。详见 [连接说明](INTEGRATIONS.md)。
 
 ## 使用流程
 
@@ -89,9 +92,12 @@ py -3.11 -m venv .venv
 ```sh
 python -m unittest discover -v
 python scripts/build.py
+python scripts/installer.py
 ```
 
-请用上面创建的 `.venv` 内的 Python。打包使用 PyInstaller，必须在目标操作系统和架构上执行；`dist/` 中生成应用和 ZIP。GitHub Actions 的 `build.yml` 提供 Windows/macOS 测试与构建工作流，需将本独立工程放入自己的仓库后手动触发。本次未向远程仓库推送或运行工作流。
+在目标平台使用上面创建的虚拟环境。第一步打包使用 PyInstaller 生成应用和 ZIP。第二步生成安装器并验证安装内容，需要 Apple Silicon Mac 上的 Xcode 命令行工具，或 Windows x64 上的 Inno Setup 6.3+。输出在 `dist/`。
+
+GitHub Actions 的构建工作流默认仅构建和验证。在 main 分支手动运行并选中 publish，或以 `release: v版本号` 为完整提交标题将对应的 `releases/v版本号.md` 推送到 main，才会在两端验证成功后创建公开 Release。请确保版本与 `font_checker/__init__.py` 一致。
 
 `examples/四语言字体测试.pptx` 是合成的演示文件，方便试用。测试覆盖混排选择性修改、继承字体、表格和组合形状、歧义语言、保留与撤销、输出可重新打开、未修改部件内容不变及本地接口。
 

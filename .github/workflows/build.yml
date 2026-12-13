@@ -1,8 +1,19 @@
-name: Test and build desktop packages
+name: Build and release installers
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the verified installers to GitHub Releases
+        type: boolean
+        default: false
   push:
+    branches: [main]
+    paths: ['releases/v*.md']
     tags: ['v*']
+
+permissions:
+  contents: read
+
 jobs:
   build:
     strategy:
@@ -10,15 +21,72 @@ jobs:
       matrix:
         os: [windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    env:
+      PYTHONUTF8: '1'
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
       - run: python -m pip install -e ".[dev,mcp]"
       - run: python -m unittest discover -v
+      - name: Locate Inno Setup
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (!(Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe") -and !(Get-Command ISCC.exe -ErrorAction SilentlyContinue)) {
+            choco install innosetup --yes --no-progress
+          }
       - run: python scripts/build.py
+      - name: Build installer and test the packaged desktop, Chrome bridge and MCP
+        run: python scripts/installer.py
       - uses: actions/upload-artifact@v4
         with:
-          name: ppt-font-checker-${{ matrix.os }}
-          path: dist/*.zip
+          name: installer-${{ runner.os }}
+          if-no-files-found: error
+          path: |
+            dist/PPTFontChecker-*-macOS-arm64.pkg
+            dist/PPTFontChecker-*-Windows-x64-Setup.exe
+
+  publish:
+    needs: build
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (inputs.publish || (github.event_name == 'push' && startsWith(github.event.head_commit.message, 'release: v')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: installer-*
+          merge-multiple: true
+          path: packages
+      - name: Check both assets and publish a new release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(python3 -c "from font_checker import __version__; print(__version__)")
+          tag="v$version"
+          if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
+            [[ "$COMMIT_MESSAGE" == "release: $tag" ]]
+          fi
+          test -s "releases/$tag.md"
+          cd packages
+          mac="PPTFontChecker-$version-macOS-arm64.pkg"
+          win="PPTFontChecker-$version-Windows-x64-Setup.exe"
+          test -s "$mac" && test -s "$win"
+          sha256sum "$mac" "$win" > SHA256SUMS.txt
+          sha256sum --check SHA256SUMS.txt
+          gh release create "$tag" "$mac" "$win" SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "PPT 字体检查与统一 $tag" --notes-file "../releases/$tag.md"
