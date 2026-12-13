@@ -174,6 +174,7 @@ class InstallerTests(unittest.TestCase):
             manifest=json.loads(Path(result['manifest_path']).read_text())
             self.assertEqual(manifest['allowed_origins'],[EXTENSION_ORIGIN+'/'])
             self.assertEqual(manifest['path'],str(binary.resolve()))
-            self.assertTrue(str(Path(result['manifest_path'])).endswith('Google/Chrome/NativeMessagingHosts/com.ppt_font_checker.host.json'))
+            expected = home / 'Library/Application Support/Google/Chrome/NativeMessagingHosts/com.ppt_font_checker.host.json'
+            self.assertEqual(Path(result['manifest_path']), expected)
             config=json.loads(Path(result['mcp_config_path']).read_text())
             self.assertEqual(config['mcpServers']['ppt-font-checker']['args'],['--mcp'])

@@ -41,8 +41,8 @@ def mac(kit, temp):
     installed = temp / "expanded" / "Payload"
     desktop = installed / "PPTFontChecker.app/Contents/MacOS/PPTFontChecker"
     bridge = installed / "PPTFontCheckerBridge/PPTFontCheckerBridge"
-    run("lipo", "-verify_arch", "arm64", desktop)
-    run("lipo", "-verify_arch", "arm64", bridge)
+    run("lipo", desktop, "-verify_arch", "arm64")
+    run("lipo", bridge, "-verify_arch", "arm64")
     if not os.access(installed / "安装Chrome连接.command", os.X_OK):
         raise RuntimeError("Chrome connection installer is missing or not executable")
     return package, installed, desktop, bridge
