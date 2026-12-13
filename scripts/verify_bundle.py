@@ -65,7 +65,13 @@ def main():
         eof=subprocess.run([str(bridge),'--mcp'],input=b'',capture_output=True,env=env,timeout=15)
         assert eof.returncode==0 and b'Traceback' not in eof.stderr,eof.stderr
         assert native(bridge,env,{'type':'ping'})['version']==__version__
-        connection=native(bridge,env,{'type':'connect'})
+        try:
+            connection=native(bridge,env,{'type':'connect'})
+        except Exception:
+            log = Path(folder) / "service.log"
+            if log.is_file():
+                print(log.read_bytes()[-3000:].decode("utf-8", errors="replace"), file=sys.stderr)
+            raise
         try:
             second=native(bridge,env,{'type':'connect'})
             assert connection['base']==second['base']
@@ -90,7 +96,7 @@ def main():
                 check=json.loads(unquote(response.headers['X-Verification']));output=response.read()
             assert check['verified'] and Deck(output).report(RULES)['summary']['mismatch']==0
             config=native(bridge,env,{'type':'mcp_config'})['config']
-            assert config['mcpServers']['ppt-font-checker']['command']==str(bridge)
+            assert Path(config['mcpServers']['ppt-font-checker']['command']).samefile(bridge)
             print('Frozen Chrome protocol: handshake, service reuse, extension-origin upload, body-font numbers, repair and export passed.')
             asyncio.run(verify_mcp(bridge,env,sample))
         finally:

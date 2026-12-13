@@ -19,10 +19,10 @@ def main():
         desktop_main(["--no-browser"])
     elif args == ["--install-chrome"]:
         from .install import install_chrome
-        print(json.dumps(install_chrome(), ensure_ascii=False, indent=2))
+        print(json.dumps(install_chrome(), ensure_ascii=True, indent=2))
     elif args == ["--mcp-config"]:
         from .native_host import handle_message
-        print(json.dumps(handle_message({"type": "mcp_config"})["config"], ensure_ascii=False, indent=2))
+        print(json.dumps(handle_message({"type": "mcp_config"})["config"], ensure_ascii=True, indent=2))
     else:
         print("PPTFontCheckerBridge: --install-chrome | --mcp-config | --mcp | --serve | --native-host", file=sys.stderr)
         if args:

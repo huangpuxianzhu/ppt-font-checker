@@ -33,7 +33,8 @@ def main(argv=None):
                     return
                 time.sleep(0.1)
         threading.Thread(target=open_when_ready, daemon=True).start()
-    print(f"PPT 字体检查与统一：http://127.0.0.1:{port}", flush=True)
+    # A detached Windows bridge can have a legacy code page even on a UTF-8 host.
+    print(f"PPT Font Checker: http://127.0.0.1:{port}", flush=True)
     write_connection(port, app.state.token)
     try:
         server.run(sockets=[listener])
