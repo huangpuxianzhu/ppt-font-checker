@@ -1,5 +1,6 @@
 'use strict';
 let connectionPromise;
+window.resetFontCheckerConnection = () => { connectionPromise = null; };
 window.fontCheckerConnection = () => {
   if (!connectionPromise) {
     connectionPromise = chrome.runtime.sendNativeMessage('com.ppt_font_checker.host', {type:'connect'})

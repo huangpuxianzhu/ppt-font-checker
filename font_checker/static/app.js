@@ -119,8 +119,22 @@ function remember(){try{localStorage.setItem('ppt-font-rules-v1',JSON.stringify(
 function notice(message,error=false){$('notice').textContent=message;$('notice').classList.toggle('error',error);$('notice').hidden=false;}
 function clearNotice(){$('notice').hidden=true;}
 async function api(path, options={}){
+  const {_retried, ...fetchOptions}=options;
   const connection=window.fontCheckerConnection?await window.fontCheckerConnection():{base:'',token};
-  const response=await fetch(connection.base+path,{...options,headers:{'X-Session-Token':connection.token,...options.headers}});
+  let response;
+  try{
+    response=await fetch(connection.base+path,{...fetchOptions,headers:{'X-Session-Token':connection.token,...fetchOptions.headers}});
+  }catch(error){
+    if(window.fontCheckerConnection && !_retried){
+      window.resetFontCheckerConnection?.();
+      return api(path,{...options,_retried:true});
+    }
+    throw error;
+  }
+  if(response.status===403 && window.fontCheckerConnection && !_retried){
+    window.resetFontCheckerConnection?.();
+    return api(path,{...options,_retried:true});
+  }
   if(!response.ok){let message='操作失败，请重试。';try{const body=await response.json();message=typeof body.detail==='string'?body.detail:message;}catch{}throw new Error(message);}
   return response;
 }
@@ -617,7 +631,8 @@ $('number-export').onclick=async()=>{
   const rows=includedSlides();
   if(!rows.length)return notice('当前范围没有可导出的页面。',true);
   const headers=[...document.querySelectorAll('#number-results th')].map(th=>th.textContent);
-  const csv=[headers,...rows.map(numberColumns)].map(row=>row.map(value=>'"'+String(value).replaceAll('"','""')+'"').join(',')).join('\r\n');
+  const safeCsv=value=>{const text=String(value??'');return /^[=+\-@\t\r]/.test(text.trimStart())?"'"+text:text;};
+  const csv=[headers,...rows.map(numberColumns)].map(row=>row.map(value=>'"'+safeCsv(value).replaceAll('"','""')+'"').join(',')).join('\r\n');
   await saveResponse(new Response(new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8'})),file.name.slice(0,-5)+'_页码检查报告.csv');
   notice('已导出检查范围内全部 '+rows.length+' 页的页码报告。');
 };

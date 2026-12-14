@@ -25,7 +25,10 @@ class BodySymbolsTests(unittest.TestCase):
         apply_action(session, {'operation':'apply_all'})
         output, verification = deck.export(RULES, session.actions)
         self.assertTrue(verification['text_unchanged'])
-        assert_uniform_fonts(self, Deck(output).report(RULES)['rows'])
+        reopened = Deck(output).report(RULES)['rows']
+        self.assertEqual([r['status'] for r in reopened], ['ok', *['skipped'] * (len(runs) - 2), 'ok'])
+        self.assertEqual(reopened[0]['actual'], RULES['zh'])
+        self.assertEqual(reopened[-1]['actual'], RULES['zh'])
 
     def test_majority_skips_common_signs_and_kana_separator(self):
         for body, language in [('季度营业收入增长','zh'), ('売上が伸びる','ja'), ('매출 증가율','ko'), ('Revenue','en')]:

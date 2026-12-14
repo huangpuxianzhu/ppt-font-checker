@@ -126,9 +126,9 @@ class MCPProtocolTests(unittest.IsolatedAsyncioTestCase):
                 self.assertGreater(undo['summary']['mismatch'],0)
                 self.payload(await client.call_tool('fix_all_fonts',{'task_id':task}))
             async with self.connect(home) as client:
-                resumed=self.payload(await client.call_tool('read_font_issues',{'task_id':task,'status':'fixed'}))
+                resumed=self.payload(await client.call_tool('read_font_issues',{'task_id':task,'status':'skipped'}))
                 numeric=next(row for row in resumed['items'] if row['numeric'])
-                self.assertEqual(numeric['expected'],RULES['zh'])
+                self.assertEqual(numeric['body_font'],RULES['zh'])
                 exported=self.payload(await client.call_tool('export_font_pptx',{'task_id':task}))
                 self.assertTrue(exported['verification']['verified'])
                 self.assertEqual(Deck(Path(exported['output_path']).read_bytes()).report(RULES)['summary']['mismatch'],0)

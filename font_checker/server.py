@@ -38,7 +38,8 @@ def create_app(preferences_path: Path | None = None):
     if preferences_path and preferences_path.exists():
         try:
             saved = json.loads(preferences_path.read_text("utf-8"))
-            app.state.preferences = {"rules": validate_rules(saved["rules"]), "primary": saved["primary"]}
+            if saved["primary"] in LANGUAGES:
+                app.state.preferences = {"rules": validate_rules(saved["rules"]), "primary": saved["primary"]}
         except (OSError, ValueError, KeyError, TypeError):
             pass
 
@@ -155,9 +156,7 @@ def create_app(preferences_path: Path | None = None):
             if preferences_path:
                 try:
                     preferences_path.parent.mkdir(parents=True, exist_ok=True)
-                    temporary = preferences_path.with_suffix(".tmp")
-                    temporary.write_text(json.dumps(app.state.preferences, ensure_ascii=False, indent=2), "utf-8")
-                    temporary.replace(preferences_path)
+                    save_json(preferences_path, app.state.preferences)
                 except OSError:
                     pass  # Failure to save defaults must not lose the loaded deck.
             return {"session_id": id_, "page_numbers": numbers, **session.report()}

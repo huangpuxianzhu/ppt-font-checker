@@ -34,8 +34,20 @@ def apply_action(session: Session, body: dict):
     rows = {row["id"]: row for row in session.report()["rows"]}
     ids = body.get("ids", [])
     if op == "apply_all":
-        ids = [id_ for id_, row in rows.items() if row["status"] == "mismatch" and row["fixable"]]
-        op = "apply"
+        mismatch_ids = [id_ for id_, row in rows.items() if row["status"] == "mismatch" and row["fixable"]]
+        if not mismatch_ids:
+            raise ValueError("没有符合条件的项目。")
+        session.snapshot()
+        seg_map = {seg.id: seg for seg in session.deck.segments}
+        cjk_ids = [id_ for id_ in mismatch_ids if seg_map[id_].script in {"han", "ja", "ko"}]
+        if cjk_ids:
+            for id_ in cjk_ids:
+                session.actions.setdefault(id_, {}).update(apply=True, retain=False)
+            rows = {row["id"]: row for row in session.report()["rows"]}
+        for id_ in mismatch_ids:
+            if rows[id_]["status"] == "mismatch" and rows[id_]["fixable"]:
+                session.actions.setdefault(id_, {}).update(apply=True, retain=False)
+        return session.report()
     if op not in {"apply", "retain", "restore", "language", "set_target"}:
         raise ValueError("无效的操作。")
     if not isinstance(ids, list) or any(not isinstance(id_, str) or id_ not in rows for id_ in ids):

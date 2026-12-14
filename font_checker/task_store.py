@@ -2,6 +2,7 @@
 from contextlib import contextmanager
 from datetime import datetime, timezone
 import json
+import os
 from pathlib import Path
 import re
 from uuid import uuid4
@@ -14,10 +15,16 @@ from .paths import data_dir
 from .session import Session, apply_action
 
 
-def save_json(path, payload):
+def save_json(path, payload, *, mode=None):
     temporary = path.with_name(path.name + "." + uuid4().hex + ".tmp")
+    text = json.dumps(payload, ensure_ascii=False, indent=2)
     try:
-        temporary.write_text(json.dumps(payload, ensure_ascii=False, indent=2), "utf-8")
+        if mode is not None and os.name != "nt":
+            fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
+            with os.fdopen(fd, "w", encoding="utf-8") as stream:
+                stream.write(text)
+        else:
+            temporary.write_text(text, "utf-8")
         temporary.replace(path)
     finally:
         temporary.unlink(missing_ok=True)

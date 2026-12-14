@@ -30,6 +30,29 @@ MAX_UNPACKED_BYTES = 500 * 1024 * 1024
 ALIASES = {"微软雅黑": "microsoft yahei", "宋体": "simsun", "黑体": "simhei", "メイリオ": "meiryo"}
 
 
+def _safe_int(node, attr, default=0):
+    try:
+        return int(node.get(attr, str(default))) if node is not None else default
+    except ValueError:
+        return default
+
+
+def _run_offsets(segments):
+    offsets = {}
+    seen = set()
+    for seg in segments:
+        para = seg.paragraph
+        if para in seen:
+            continue
+        seen.add(para)
+        pos = 0
+        for node in para:
+            if node.tag in {q("a:r"), q("a:fld")}:
+                offsets[node] = pos
+                pos += len(node.findtext("a:t", default="", namespaces=NS))
+    return offsets
+
+
 def q(name):
     prefix, local = name.split(":")
     return "{" + NS[prefix] + "}" + local
@@ -353,16 +376,28 @@ class Deck(Presentation):
         if ph is None or root is None:
             return None
         target_type = ph.get("type", "obj")
+        target_idx = ph.get("idx")
         candidates = root.findall("p:cSld/p:spTree/p:sp", NS)
         for candidate in candidates:
             other = self._placeholder(candidate)
             if other is None:
                 continue
-            if not by_type and other.get("idx", "0") == ph.get("idx", "0"):
-                return candidate
-            master_type = {"obj": "body", "subTitle": "body", "ctrTitle": "title"}.get(target_type, target_type)
-            if by_type and other.get("type", "obj") == master_type:
-                return candidate
+            if not by_type:
+                if target_idx is not None:
+                    if other.get("idx") == target_idx:
+                        return candidate
+                elif other.get("idx") is None and other.get("type", "obj") == target_type:
+                    return candidate
+            else:
+                master_type = {"obj": "body", "subTitle": "body", "ctrTitle": "title"}.get(target_type, target_type)
+                if other.get("type", "obj") == master_type:
+                    return candidate
+        if not by_type and target_idx in {None, "0"}:
+            for candidate in candidates:
+                other = self._placeholder(candidate)
+                if other is not None and other.get("type", "obj") == target_type:
+                    if target_idx is None or other.get("idx") is None:
+                        return candidate
         return None
 
     @staticmethod
@@ -378,7 +413,7 @@ class Deck(Presentation):
         if include_paragraph:
             for p in shape.findall("p:txBody/a:p", NS):
                 props = p.find("a:pPr", NS)
-                if props is not None and int(props.get("lvl", "0")) == level:
+                if props is not None and _safe_int(props, "lvl") == level:
                     default = props.find("a:defRPr", NS)
                     if default is not None:
                         result.append((default, "占位符段落"))
@@ -391,7 +426,7 @@ class Deck(Presentation):
 
     def _chain(self, run, paragraph, shape, layout, master, default_style, table):
         props = paragraph.find("a:pPr", NS)
-        level = min(8, max(0, int(props.get("lvl", "0")))) if props is not None else 0
+        level = min(8, max(0, _safe_int(props, "lvl"))) if props is not None else 0
         result = [(run.find("a:rPr", NS), "文字直接设置"), (paragraph.find("a:pPr/a:defRPr", NS), "段落默认")]
         if table:
             # Table styles have conditional first/last row, column and banding precedence.
@@ -443,6 +478,7 @@ class Deck(Presentation):
             for body, location, is_table in bodies:
                 if body is None:
                     continue
+                body_context = "".join(body.xpath(".//a:t/text()", namespaces=NS))
                 for p_index, paragraph in enumerate(body.findall("a:p", NS), 1):
                     context = "".join(paragraph.xpath("./a:r/a:t/text() | ./a:fld/a:t/text()", namespaces=NS))
                     if paragraph.xpath(".//a:buChar | .//a:buBlip | .//a:buAutoNum", namespaces=NS):
@@ -467,7 +503,6 @@ class Deck(Presentation):
                                 break
                         tag, alt_tag = language_tags(chain)
                         path = run.getroottree().getpath(run)
-                        body_context = "".join(body.xpath(".//a:t/text()", namespaces=NS))
                         for piece in split_text(text, context, tag, self.primary, body_context, shape_context, alt_tag=alt_tag):
                             if not piece["text"].strip():
                                 continue
@@ -784,19 +819,17 @@ class Deck(Presentation):
         # Match text offsets within paragraphs after run splitting, then check the
         # resolved typeface from the serialized output using the selected language.
         reopened_spans = defaultdict(list)
+        verified_offsets = _run_offsets(verified.segments)
         for seg in verified.segments:
             paragraph_path = seg.paragraph.getroottree().getpath(seg.paragraph)
-            preceding = sum(len(node.findtext("a:t", default="", namespaces=NS))
-                            for node in seg.paragraph if node.tag in {q("a:r"), q("a:fld")} and node is not seg.node
-                            and seg.paragraph.index(node) < seg.paragraph.index(seg.node))
+            preceding = verified_offsets[seg.node]
             reopened_spans[(seg.part, paragraph_path)].append((preceding + seg.start, preceding + seg.end, seg))
+        original_offsets = _run_offsets(self.segments)
         for seg in self.segments:
             action = actions.get(seg.id, {})
             if not action.get("apply"):
                 continue
-            preceding = sum(len(node.findtext("a:t", default="", namespaces=NS))
-                            for node in seg.paragraph if node.tag in {q("a:r"), q("a:fld")} and node is not seg.node
-                            and seg.paragraph.index(node) < seg.paragraph.index(seg.node))
+            preceding = original_offsets[seg.node]
             start, end = preceding + seg.start, preceding + seg.end
             key = (seg.part, seg.paragraph.getroottree().getpath(seg.paragraph))
             spans = [(a, b, item) for a, b, item in reopened_spans[key] if a < end and b > start]

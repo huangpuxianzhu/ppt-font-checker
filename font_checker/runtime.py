@@ -48,11 +48,7 @@ def write_connection(port, token):
     directory = data_dir()
     directory.mkdir(parents=True, exist_ok=True)
     record = directory / "connection.json"
-    save_json(record, {"port": port, "token": token, "pid": os.getpid(), "version": __version__})
-    try:
-        record.chmod(0o600)
-    except OSError:
-        pass
+    save_json(record, {"port": port, "token": token, "pid": os.getpid(), "version": __version__}, mode=0o600)
 
 
 def remove_connection(token):
@@ -76,7 +72,13 @@ def ensure_service():
         environment = dict(os.environ)
         environment["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
         command = bridge_command() + ["--serve"]
-        with (directory / "service.log").open("ab") as log:
+        log_path = directory / "service.log"
+        try:
+            if log_path.exists() and log_path.stat().st_size > 2 * 1024 * 1024:
+                log_path.replace(log_path.with_suffix(".log.1"))
+        except OSError:
+            pass
+        with log_path.open("ab") as log:
             process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                        stderr=log, env=environment, cwd=str(Path(__file__).resolve().parent.parent), **options)
         deadline = time.monotonic() + 20

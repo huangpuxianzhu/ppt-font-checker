@@ -1,4 +1,4 @@
-# Chrome 插件与 MCP（0.3.1）
+# Chrome 插件与 MCP（0.3.2）
 
 Chrome、桌面版与 MCP 的单个 PPTX 输入上限均为 300 MB，解压后合计最多 500 MB。
 

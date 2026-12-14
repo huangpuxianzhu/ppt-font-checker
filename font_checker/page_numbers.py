@@ -84,7 +84,7 @@ def inspect_slide(roots, size, expected):
                 continue
             field = any(f.get("type", "").lower() == "slidenum" for f in body.iter(q("a:fld")))
             box = bounds(shape, *size)
-            edge = False
+            edge = ph is not None and ph.get("type") == "ftr"
             if box:
                 x, y, w, h = box
                 if x+w/2 <= 0 or y+h/2 <= 0 or x-w/2 >= 1 or y-h/2 >= 1:
