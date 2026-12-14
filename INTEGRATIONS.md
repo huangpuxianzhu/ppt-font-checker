@@ -1,4 +1,4 @@
-# Chrome 插件与 MCP（0.2.9）
+# Chrome 插件与 MCP（0.3.1）
 
 Chrome、桌面版与 MCP 的单个 PPTX 输入上限均为 300 MB，解压后合计最多 500 MB。
 
@@ -26,7 +26,26 @@ Chrome、桌面版与 MCP 的单个 PPTX 输入上限均为 300 MB，解压后�
 
 使用官方 Python MCP SDK（1.30.0），标准 **stdio** 传输。适用于能在本机启动 MCP 子进程的 AI 客户端；仅支持远程 HTTP MCP 的客户端不能直接使用本地配置。
 
-安装 Chrome 连接时会同时生成当前电脑的 `mcp-config.json`，位于应用数据目录。也可以在插件弹窗点击“查看 AI / MCP 配置”，或运行：
+### 管理客户端
+
+在桌面版右上角或 Chrome 插件弹窗打开 **MCP 管理**。无需打开演示文稿。
+
+1. 点击 **测试连接**。程序临时启动本机组件，完成 MCP 初始化并核对七个工具。测试不会读取 PPT，也不能验证某个 AI 客户端是否已加载服务。
+2. 在需要的客户端旁点击 **注册**，核对配置路径后确认。若显示“路径不同”，可按需更新为本次运行的组件路径。桌面版和插件使用不同副本时，已有路径可能仍可用。
+3. 重启对应客户端，开启新对话，要求 AI 使用 `ppt-font-checker` 的 `inspect_fonts` 检查指定文件。在客户端内核对工具可用性及权限。
+4. **取消注册** 只删除该客户端中本工具的配置条目，保留其他服务和任务文件。已有配置每次修改前都会在同目录生成 `.bak` 备份。备份可能含有密钥，切勿分享。恢复时先退出客户端，核对后用备份替换原配置文件。
+
+| 客户端 | 用户级配置 |
+| --- | --- |
+| [Codex](https://developers.openai.com/codex/mcp/) | `~/.codex/config.toml`，如已设置 `CODEX_HOME` 则优先使用该目录 |
+| [Claude Desktop](https://modelcontextprotocol.io/docs/develop/connect-local-servers) | macOS 使用 `~/Library/Application Support/Claude/claude_desktop_config.json`，Windows 使用 `%APPDATA%\Claude\claude_desktop_config.json` |
+| [Cursor](https://cursor.com/docs/context/mcp) | `~/.cursor/mcp.json` |
+
+仅检查常用安装位置和当前用户配置。未检测到时请先打开客户端再刷新。项目级配置、同名自定义服务、无法安全解析的文件需手动处理。复制配置时只合并本工具条目。复制免注册提示词可让具备本机进程执行能力的 AI 临时连接，普通在线对话无法直接启动本机组件。提示词和配置含本机路径，发送前请核对。
+
+### 手动配置
+
+安装 Chrome 连接时会同时生成当前电脑的 `mcp-config.json`，位于应用数据目录。也可在 MCP 管理中复制配置，或运行以下命令。
 
 ```sh
 # macOS：在独立工程根目录（完整发行包中去掉 dist/）
@@ -48,12 +67,13 @@ Windows 对应 `dist\PPTFontCheckerBridge\PPTFontCheckerBridge.exe --mcp-config`
 }
 ```
 
-Windows 的 command 指向 `PPTFontCheckerBridge.exe`。已有客户端配置时仅合并 `ppt-font-checker` 条目，保留其他服务。工程不自动改写 AI 客户端的配置文件。
+Windows 的 command 指向 `PPTFontCheckerBridge.exe`。已有客户端配置时仅合并 `ppt-font-checker` 条目，保留其他服务。只有在管理界面确认操作后才会写入对应客户端配置。
 
 ### AI 工具
 
 | 工具 | 用途 |
 |---|---|
+| `inspect_page_numbers` | 独立读取本机 PPTX 的页码，默认包含全部页面。可用 status 选择 missing、review、present 或 all，offset 和 limit 分页，不建立字体任务 |
 | `inspect_fonts` | 输入绝对路径、四套字体和文档主要语言，创建持久任务，返回 task_id 与统计 |
 | `read_font_issues` | 按页码/状态分页读取问题，最多100项；`status=skipped` 查看已跳过的片段及其主体字体，`status=coverage` 查看未覆盖对象 |
 | `update_font_items` | 按 id 批量修正、确认语言、保留、恢复，最多200项 |

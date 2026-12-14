@@ -113,7 +113,7 @@ class MCPProtocolTests(unittest.IsolatedAsyncioTestCase):
             original=presentation_bytes(('中文 120',),language='zh-CN');path.write_bytes(original)
             async with self.connect(home) as client:
                 listing=await client.list_tools()
-                self.assertEqual({tool.name for tool in listing.tools},{'inspect_fonts','read_font_issues','update_font_items','fix_all_fonts','undo_font_changes','export_font_pptx'})
+                self.assertEqual({tool.name for tool in listing.tools},{'inspect_page_numbers','inspect_fonts','read_font_issues','update_font_items','fix_all_fonts','undo_font_changes','export_font_pptx'})
                 inspected=self.payload(await client.call_tool('inspect_fonts',{'input_path':str(path),'fonts':RULES}))
                 task=inspected['task_id']
                 page=self.payload(await client.call_tool('read_font_issues',{'task_id':task,'limit':1}))

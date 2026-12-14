@@ -3,11 +3,13 @@ from typing import Literal
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 from pydantic import BaseModel, ConfigDict, Field
-from .task_store import TaskStore
+from .task_store import TaskStore, pptx_path
+from .page_numbers import inspect_bytes
 from .font_settings import default_rules
 from .paths import data_dir
 
 mcp = FastMCP("ppt-font-checker", instructions=(
+    "Use inspect_page_numbers independently to check slide numbering. "
     "Inspect and repair fonts in local PPTX files. Start with inspect_fonts, then read_font_issues. "
     "Chinese, Japanese, Korean and English have separate target fonts. Skip embedded English, numbers and punctuation when the local CJK body is compliant. Otherwise follow the body font and "
     "do not force them to English. English labels follow the nearest CJK group. On CJK-majority slides also accept ungrouped English in the page body font. Confirm ambiguous language using update_font_items before fixing. "
@@ -35,6 +37,18 @@ def inspect_fonts(input_path: str, fonts: FontRules | None = None, primary_langu
     """检测本机绝对路径的 PPTX，保存原稿副本并返回 task_id、统计和覆盖范围。不会改动原文件。省略 fonts 时使用本机各语言默认字体，未指定的语言沿用上次界面检查所用字体。"""
     rules = fonts.model_dump() if fonts is not None else default_rules(data_dir())
     return TaskStore().inspect(input_path, rules, primary_language)
+
+
+@mcp.tool(annotations=read_annotations)
+def inspect_page_numbers(input_path: str, status: Literal["all", "missing", "review", "present"] = "all",
+                         offset: int = 0, limit: int = 100) -> dict:
+    """单独检查本机 PPTX 的页码，包含封面和隐藏页。missing 表示未检测到，review 需核对，present 表示已识别。按物理页序返回，不修改文件，无法识别图片中的页码。"""
+    if offset < 0 or not 1 <= limit <= 100:
+        raise ValueError("offset 必须非负，limit 为 1–100。")
+    report = inspect_bytes(pptx_path(input_path).read_bytes())
+    items = [row for row in report.pop("items") if status == "all" or row["status"] == status]
+    return {**report, "items":items[offset:offset + limit], "total_matching":len(items),
+            "next_offset":offset + limit if offset + limit < len(items) else None}
 
 
 @mcp.tool(annotations=read_annotations)

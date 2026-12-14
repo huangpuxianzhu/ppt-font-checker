@@ -13,11 +13,13 @@ from fastapi import FastAPI, Request, HTTPException
 from fastapi.responses import HTMLResponse, Response, JSONResponse
 
 from .engine import Deck, LANGUAGES, validate_rules
+from .page_numbers import inspect_bytes, page_report
+from starlette.concurrency import run_in_threadpool
 from .session import Session, apply_action
 from .constants import EXTENSION_ORIGIN, MAX_FILE_BYTES, MAX_FILE_MB, FILE_TOO_LARGE
 from .font_settings import BUILTINS, empty_settings, read_settings, validate_settings
 from .task_store import save_json
-from . import __version__
+from . import __version__, mcp_manager
 
 STATIC = Path(__file__).parent / "static"
 STATUS_NAMES = {"ok": "符合", "mismatch": "不符合", "review": "待确认", "fixed": "已修正", "retained": "保留原样", "skipped": "已跳过"}
@@ -81,6 +83,20 @@ def create_app(preferences_path: Path | None = None):
         current.touched = time.monotonic()
         return current
 
+    @app.get("/api/mcp")
+    def mcp_status():
+        return mcp_manager.overview()
+
+    @app.post("/api/mcp/test")
+    def mcp_test():
+        return mcp_manager.test_connection()
+
+    @app.post("/api/mcp/clients/{client_id}")
+    def mcp_change(client_id: str, body: dict):
+        if set(body) != {"operation", "revision"} or not all(isinstance(v, str) for v in body.values()):
+            raise ValueError("无效的 MCP 管理请求。")
+        return mcp_manager.change(client_id, body["operation"], body["revision"])
+
     @app.get("/api/health")
     def health():
         return {"application": "ppt-font-checker", "version": __version__}
@@ -96,17 +112,12 @@ def create_app(preferences_path: Path | None = None):
             raise HTTPException(404)
         return Response((STATIC / filename).read_bytes(), media_type="text/javascript" if filename.endswith(".js") else "text/css")
 
-    @app.post("/api/open")
-    async def open_file(request: Request, filename: str, rules: str, primary: str = "zh"):
+    async def read_upload(request, filename):
         name = filename.replace("\\", "/").split("/")[-1]
         if not name.lower().endswith(".pptx"):
             raise ValueError("请选择 .pptx 文件，暂不支持旧版 .ppt。")
         if len(name) > 240:
             raise ValueError("文件名过长。")
-        try:
-            rule_values = validate_rules(json.loads(rules))
-        except json.JSONDecodeError as exc:
-            raise ValueError("字体规则格式不正确。") from exc
         if int(request.headers.get("content-length", "0")) > MAX_FILE_BYTES:
             raise HTTPException(413, FILE_TOO_LARGE)
         with BytesIO() as buffer:
@@ -114,10 +125,22 @@ def create_app(preferences_path: Path | None = None):
                 if buffer.tell() + len(chunk) > MAX_FILE_BYTES:
                     raise HTTPException(413, FILE_TOO_LARGE)
                 buffer.write(chunk)
-            data = buffer.getvalue()
-        # Parsing happens off the event loop; another tab can still close the service.
-        from starlette.concurrency import run_in_threadpool
+            return name, buffer.getvalue()
+
+    @app.post("/api/page-numbers")
+    async def check_page_numbers(request: Request, filename: str):
+        _, data = await read_upload(request, filename)
+        return await run_in_threadpool(inspect_bytes, data)
+
+    @app.post("/api/open")
+    async def open_file(request: Request, filename: str, rules: str, primary: str = "zh"):
+        try:
+            rule_values = validate_rules(json.loads(rules))
+        except json.JSONDecodeError as exc:
+            raise ValueError("字体规则格式不正确。") from exc
+        name, data = await read_upload(request, filename)
         deck = await run_in_threadpool(Deck, data, primary)
+        numbers = await run_in_threadpool(page_report, deck)
         with app.state.lock:
             for key, session in list(app.state.sessions.items()):
                 if time.monotonic() - session.touched > 3600:
@@ -137,7 +160,7 @@ def create_app(preferences_path: Path | None = None):
                     temporary.replace(preferences_path)
                 except OSError:
                     pass  # Failure to save defaults must not lose the loaded deck.
-            return {"session_id": id_, **session.report()}
+            return {"session_id": id_, "page_numbers": numbers, **session.report()}
 
     @app.get("/api/preferences")
     def preferences():

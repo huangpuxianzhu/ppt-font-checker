@@ -23,16 +23,21 @@ def save_json(path, payload):
         temporary.unlink(missing_ok=True)
 
 
+def pptx_path(input_path):
+    path = Path(input_path).expanduser()
+    if not path.is_absolute() or path.suffix.lower() != ".pptx" or not path.is_file():
+        raise ValueError("请提供现有 .pptx 文件的本机绝对路径。")
+    if path.stat().st_size > MAX_FILE_BYTES:
+        raise ValueError(FILE_TOO_LARGE)
+    return path
+
+
 class TaskStore:
     def __init__(self, root=None):
         self.root = Path(root) if root else data_dir() / "mcp_tasks"
 
     def inspect(self, input_path, rules, primary):
-        path = Path(input_path).expanduser()
-        if not path.is_absolute() or path.suffix.lower() != ".pptx" or not path.is_file():
-            raise ValueError("请提供现有 .pptx 文件的本机绝对路径。")
-        if path.stat().st_size > MAX_FILE_BYTES:
-            raise ValueError(FILE_TOO_LARGE)
+        path = pptx_path(input_path)
         rules = validate_rules(rules)
         original = path.read_bytes()
         deck = Deck(original, primary)
@@ -54,7 +59,7 @@ class TaskStore:
             raise ValueError("任务不存在；请先调用 inspect_fonts。")
         with exclusive_file_lock(directory / ".lock"):
             state = json.loads((directory / "state.json").read_text("utf-8"))
-            if state.get("version") not in {__version__, "0.2.8", "0.2.7", "0.2.6", "0.2.5", "0.2.4", "0.2.3", "0.2.2", "0.2.1"}:
+            if state.get("version") not in {__version__, "0.3.0", "0.2.9", "0.2.8", "0.2.7", "0.2.6", "0.2.5", "0.2.4", "0.2.3", "0.2.2", "0.2.1"}:
                 raise ValueError("此任务由其他版本生成，请重新检测原文件。")
             deck = Deck((directory / "original.pptx").read_bytes(), state["primary"])
             if state.get("version") != __version__:

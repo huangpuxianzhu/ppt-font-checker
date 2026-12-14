@@ -1,12 +1,22 @@
-# PPT 字体检查与统一 0.2.9
+# PPT 字体检查与统一 0.3.1
 
 独立的单机工具，支持桌面、Chrome 插件和 MCP 三个入口。支持中文、日文、韩文、英文分别设置目标字体。选择 PPTX 后，检查文本框、表格、组合形状中的文字，逐条或批量修正，另存为新的 PPTX。
 
 本工程与 `ppt-translator` 分开；运行代码不导入、不读取原工程，不需要原工程的配置或 Codex。新增的字体检查插件使用独立 ID 和本地连接名，可与原翻译插件并存。沿用原项目的文本遍历与问题定位思路，重新实现四语言字体解析和局部 XML 修改。
 
+## 页码检查
+
+在“检查项目”中选择“页码检查”，选取 PPTX 后点击“检查页码”。也可以先检查字体，再直接切换到页码结果。两项检查相互独立，切换项目会保留已暂存的字体修改。页码报告可单独导出为 CSV。
+
+- 默认包含封面和隐藏页。可以跳过首页或隐藏页，跳过时保留原文稿编号。预期编号使用文稿的起始编号和实际幻灯片顺序。
+- 识别自动页码、明确的文字页码（如“第 3 页”）和页面边缘的独立数字（如“03”“3/12”）。与文稿顺序不同的候选数字列为待确认。模板上未在本页启用的预留占位符不算页码。
+- “未检测到”表示文件中没有识别到符合规则的页码。不会自动补号或修改编号。图片、特殊艺术字、遮挡、颜色和实际渲染需人工核对。
+
 ## Chrome 插件与 AI / MCP
 
-新增 Chrome Manifest V3 扩展、本地 Native Messaging 连接组件和 6 个 MCP 工具。插件在独立的 Chrome 标签页中提供完整界面，MCP 可供支持本机 stdio 的 AI 客户端调用。插件/桌面会话与 MCP 任务各自独立，复用同一套检测和修正逻辑。安装步骤、权限及工具说明见 [INTEGRATIONS.md](INTEGRATIONS.md)。
+在桌面版右上角或 Chrome 插件弹窗打开 **MCP 管理**。无需选择 PPT 即可测试本机服务、查看注册状态、注册或取消注册。支持 Codex、Claude Desktop 和 Cursor，也可复制 JSON、TOML 配置或免注册提示词。注册前会请求确认并备份已有配置。
+
+包含 Chrome Manifest V3 扩展、本地 Native Messaging 连接组件和 7 个 MCP 工具。插件在独立的 Chrome 标签页中提供完整界面，MCP 可供支持本机 stdio 的 AI 客户端调用。插件/桌面会话与 MCP 任务各自独立，复用同一套检测和修正逻辑。安装步骤、权限及工具说明见 [INTEGRATIONS.md](INTEGRATIONS.md)。
 
 ## 安装与启动
 
@@ -111,7 +121,8 @@ font_checker/
   static/          独立 HTML / CSS / JavaScript 界面
   bridge.py        Chrome/MCP 命令入口
   native_host.py   Chrome Native Messaging 协议
-  mcp_server.py    6 个 MCP 工具（stdio）
+  mcp_manager.py   客户端配置、备份与本机连接测试
+  mcp_server.py    7 个 MCP 工具（stdio）
   task_store.py    MCP 任务持久化和跨进程锁
 extension/        Chrome MV3 插件与完整操作页面
 scripts/          双平台打包入口

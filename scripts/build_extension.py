@@ -17,7 +17,7 @@ def main():
     html=html.replace('__MAX_FILE_MB__', str(MAX_FILE_MB))
     html=html.replace('/static/style.css','style.css').replace('/static/app.js','app.js')
     html=html.replace('<script src="app.js" defer>', '<script src="bridge.js" defer></script>\n  <script src="app.js" defer>')
-    html=html.replace('__SESSION_TOKEN__','').replace('本地版 0.2','Chrome 版 0.2')
+    html=html.replace('__SESSION_TOKEN__','').replace('本地版 ','Chrome 版 ')
     (extension/'workspace.html').write_text(html,'utf-8')
     for name in ('style.css','app.js'):
         shutil.copy2(static/name,extension/name)

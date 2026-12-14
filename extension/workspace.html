@@ -10,12 +10,17 @@
   <script src="app.js" defer></script>
 </head>
 <body>
-  <header class="topbar"><div class="brand"><span class="brand-icon">Aa</span><span>字体检查器 <small>PPT FONT CHECKER</small></span></div><div class="top-right"><span class="local-badge"><i></i> 本机离线处理</span><button id="exit" class="text-button">退出工具</button></div></header>
+  <header class="topbar"><div class="brand"><span class="brand-icon">Aa</span><span>字体检查器 <small>PPT FONT CHECKER</small></span></div><div class="top-right"><span class="local-badge"><i></i> 本机离线处理</span><button id="open-mcp" class="text-button" aria-haspopup="dialog">MCP 管理</button><button id="exit" class="text-button">退出工具</button></div></header>
   <main>
-    <div class="intro"><div><p class="eyebrow">让每一页，保持一致</p><h1>PPT 字体检查与统一</h1><p class="subtle">分别设置中、日、韩、英字体，找到不一致的文字，修正后保存一份新文件。</p></div><span class="version">Chrome 版 0.2</span></div>
+    <div class="intro"><div><p class="eyebrow">让每一页，保持一致</p><h1>PPT 字体检查与统一</h1><p class="subtle">统一中、日、韩、英字体，检查每一页是否包含页码。</p></div><span class="version">Chrome 版 0.3</span></div>
     <section class="setup card" aria-labelledby="setup-title">
-      <div class="section-heading"><h2 id="setup-title"><span class="step">01</span> 文件与字体规则</h2><span class="hint">仅支持 .pptx · 最大 <span id="max-file-mb">300</span> MB</span><button id="open-settings" class="button" aria-haspopup="dialog"><svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M2 6h3m4 0h9M2 14h9m4 0h3"/><circle cx="7" cy="6" r="2"/><circle cx="13" cy="14" r="2"/></svg>字体设置</button></div>
+      <div class="section-heading"><h2 id="setup-title"><span class="step">01</span> 检查项目</h2>
+        <div class="check-modes" role="group" aria-label="选择检查项目">
+          <button id="font-mode" aria-pressed="true">字体检查</button>
+          <button id="number-mode" aria-pressed="false">页码检查<span id="number-badge"></span></button>
+        </div><span class="hint">仅支持 .pptx · 最大 <span id="max-file-mb">300</span> MB</span><button id="open-settings" class="button" aria-haspopup="dialog"><svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M2 6h3m4 0h9M2 14h9m4 0h3"/><circle cx="7" cy="6" r="2"/><circle cx="13" cy="14" r="2"/></svg>字体设置</button></div>
       <label class="file-zone" id="drop-zone" for="file"><span class="file-symbol">P</span><span><strong id="file-name">选择或拖入一份 PPTX</strong><span id="file-meta">文件保留在本机，不上传到云端</span></span><span class="file-button">选择文件</span><input id="file" type="file" accept=".pptx" aria-label="选择 PPTX 文件"></label>
+      <div id="font-options">
       <div class="font-grid">
         <div class="font-field"><label for="font-zh"><span><b>中</b> 中文字体</span></label><input id="font-zh" type="text" placeholder="例如：Microsoft YaHei" maxlength="100" required></div>
         <div class="font-field"><label for="font-ja"><span><b>日</b> 日文字体</span></label><input id="font-ja" type="text" placeholder="例如：Meiryo" maxlength="100" required></div>
@@ -24,8 +29,34 @@
       </div>
       <div class="setup-bottom"><div><label class="primary-language" for="primary">文档主要语言 <select id="primary"><option value="zh">中文</option><option value="ja">日文</option><option value="ko">韩文</option><option value="en">英文</option></select></label><p class="hint">文本框或单元格的中日韩正文符合规则时，跳过其中的英文、数字和常用符号。独立英文标签随中日韩组合，已使用页面主体字体的英文也视为符合。</p></div><button id="inspect" class="button primary">检查字体 <span aria-hidden="true">→</span></button></div>
       <div id="rules-warning" class="inline-warning" hidden>字体规则已变化。重新检查会清除本文件的暂存修改，请先导出需要保留的结果。</div>
+      </div>
+      <div id="number-options" class="setup-bottom" hidden>
+        <div>
+          <div class="number-choices">
+            <label><input type="checkbox" id="omit-first"> 跳过封面（第 1 页）</label>
+            <label><input type="checkbox" id="omit-hidden"> 跳过隐藏页</label>
+          </div>
+          <p class="hint">默认检查全部幻灯片。跳过页面只影响统计范围，保留原编号。页码检查不会修改文件。</p>
+        </div>
+        <button class="button primary" id="check-numbers">检查页码 →</button>
+      </div>
     </section>
     <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+    <section id="number-results" hidden aria-labelledby="number-title">
+      <div class="result-heading"><h2 id="number-title"><span class="step">02</span> 页码检查结果</h2>
+        <button class="text-button" id="number-export">导出页码报告 ↗</button>
+      </div>
+      <div id="number-summary" role="status"></div>
+      <div class="card number-card">
+        <div class="toolbar"><div class="tabs" role="group" aria-label="按页码状态筛选">
+          <button data-number="all">全部</button><button data-number="missing">未检测到</button>
+          <button data-number="review">待确认</button><button data-number="present">已有页码</button>
+        </div><span id="number-range" class="hint"></span></div>
+        <div class="table-scroll"><table><thead><tr><th>幻灯片</th><th>状态</th><th>预期编号</th><th>识别结果</th><th>来源</th><th>判断依据</th></tr></thead>
+          <tbody id="number-rows"></tbody></table><p id="number-none" class="no-rows" hidden>当前筛选下没有页面。</p>
+        </div>
+      </div>
+    </section>
     <section id="empty" class="empty-state"><div class="empty-icon">Aa</div><h2>从一份演示文稿开始</h2><p>检查文本框、表格和组合形状中的文字。<br>保留字号、颜色与对象位置，仅统一字体名称。</p><div class="flow"><span>选择文件</span><i>→</i><span>检查差异</span><i>→</i><span>修正并另存</span></div></section>
     <section id="results" hidden aria-labelledby="result-title">
       <div class="result-heading"><h2 id="result-title"><span class="step">02</span> 检查结果</h2><span id="verdict" class="subtle"></span></div>
@@ -40,7 +71,9 @@
       <details id="coverage-box" class="coverage"><summary id="coverage-summary"></summary><ul id="coverage-list"></ul></details>
       <div class="save-bar"><div><strong id="save-summary">修改暂存于当前会话</strong><p>另存为新文件，原文件不变。更换字体后请在 PowerPoint 中检查换行与排版。</p></div><div class="save-actions"><button id="undo" class="button quiet" disabled>撤销上一步</button><button id="export" class="button primary">另存为 PPTX ↓</button></div></div>
     </section>
-    <footer>检查的是文件中的字体设置。图片、图表、SmartArt、公式、项目符号及母版独立文字不在完整覆盖范围内；本机字体是否安装不在本版检查范围内。</footer>
+    <section id="number-empty" class="empty-state" hidden><div class="empty-icon">#</div><h2>检查每一页是否有页码</h2><p>选择 PPTX 后点击“检查页码”，无需设置字体。<br>检查字体时也会同时生成页码结果。</p></section>
+    <footer id="number-footer" hidden>依据文件中的自动页码、文字标签和页面边缘的数字判断。母版和版式中仅供预留的占位符不计入。图片中的页码、遮挡或颜色导致的不可见情况，请在 PowerPoint 中核对。</footer>
+    <footer id="font-footer">检查的是文件中的字体设置。图片、图表、SmartArt、公式、项目符号及母版独立文字不在完整覆盖范围内；本机字体是否安装不在本版检查范围内。</footer>
   </main>
   <dialog id="font-settings" aria-labelledby="font-settings-title">
     <div class="settings-head">
@@ -64,6 +97,37 @@
       <button class="button quiet" id="cancel-settings">取消</button>
       <button class="button primary" id="save-settings">保存设置</button>
     </div>
+  </dialog>
+  <dialog id="mcp-panel" aria-labelledby="mcp-title">
+    <header class="mcp-row">
+      <h2 id="mcp-title">MCP 管理</h2>
+      <button class="text-button" id="mcp-close" aria-label="关闭 MCP 管理" autofocus>关闭</button>
+    </header>
+    <div class="mcp-row mcp-service">
+      <div><strong>本机服务</strong> <span id="mcp-check" role="status">待测试</span>
+        <p>测试会启动本机组件并读取工具列表，不打开 PPT。</p></div>
+      <button class="button primary" id="mcp-test">测试连接</button>
+    </div>
+    <div class="mcp-row"><strong>AI 客户端</strong><button class="text-button" id="mcp-refresh">刷新状态</button></div>
+    <p>按需注册后，重启对应客户端。注册状态仅反映本机用户配置。</p>
+    <div id="mcp-clients"></div>
+    <div id="mcp-message" role="status"></div>
+    <div class="mcp-row mcp-manual">
+      <strong>其他连接方式</strong>
+      <button class="button" id="mcp-prompt">复制免注册提示词</button>
+    </div>
+    <p>临时使用需要 AI 能运行本机进程。提示词和配置包含本机安装路径。</p>
+    <details id="mcp-details">
+      <summary>查看和复制配置</summary>
+      <div class="mcp-row">
+        <select id="mcp-format" aria-label="配置格式">
+          <option value="config">通用 JSON</option><option value="toml">Codex TOML</option><option value="prompt">免注册提示词</option>
+        </select>
+        <button class="button" id="mcp-copy">复制配置</button>
+      </div>
+      <textarea readonly id="mcp-snippet" spellcheck="false" aria-label="MCP 配置或提示词"></textarea>
+      <p id="mcp-copy-note" role="status">手动配置时仅合并本工具条目，请保留其他服务。</p>
+    </details>
   </dialog>
   <dialog id="confirm-dialog"><h2 id="dialog-title">确认操作</h2><p id="dialog-message"></p><div class="dialog-actions"><button id="dialog-cancel" class="button quiet">取消</button><button id="dialog-ok" class="button primary">继续</button></div></dialog>
 </body>

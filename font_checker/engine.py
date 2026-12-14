@@ -238,7 +238,7 @@ class Segment:
         return "ea" if self.script in EAST_SCRIPTS else "latin"
 
 
-class Deck:
+class Presentation:
     def __init__(self, data: bytes, primary="zh", *, _verify_export=False):
         if primary not in {"zh", "ja", "ko", "en"}:
             raise ValueError("无效的文档主要语言。")
@@ -260,8 +260,7 @@ class Deck:
             if "ppt/presentation.xml" not in self.names:
                 raise ValueError("这不是有效的 PPTX 文件；旧版 PPT 或加密文件不受支持。")
             self.trees = {}
-            self.segments = []
-            self.coverage = []
+            self.parts = []
             self.slides = []
             self._collect()
         except (BadZipFile, ET.XMLSyntaxError, KeyError, RuntimeError) as exc:
@@ -295,26 +294,43 @@ class Deck:
     def related(self, part, kind):
         return next((path for path, type_ in self.rels(part).values() if type_ == kind), None) if part else None
 
-    def warn(self, slide, name, reason):
-        item = {"slide": slide, "object_name": name, "reason": reason}
-        if item not in self.coverage:
-            self.coverage.append(item)
-
     def _collect(self):
         presentation = self.xml("ppt/presentation.xml")
         if presentation.tag != q("p:presentation"):
             raise ValueError("暂不支持 Strict OOXML 格式，请在 PowerPoint 中另存为普通 PPTX。")
         relationships = self.rels("ppt/presentation.xml")
-        default_style = presentation.find("p:defaultTextStyle", NS)
         for index, sid in enumerate(presentation.findall("p:sldIdLst/p:sldId", NS), 1):
             rel = relationships.get(sid.get(q("r:id")))
             if not rel or rel[1] != "slide" or rel[0] not in self.names:
                 raise ValueError("幻灯片关系损坏，无法继续。")
             part = rel[0]
             slide = self.xml(part)
-            self.slides.append({"number": index, "hidden": slide.get("show") == "0"})
+            self.slides.append({"number": index, "hidden": slide.get("show") in {"0", "false", "off"}})
             layout_part = self.related(part, "slideLayout")
             master_part = self.related(layout_part, "slideMaster")
+            if slide.find("p:cSld/p:spTree", NS) is None:
+                raise ValueError("幻灯片结构缺失。")
+            self.parts.append((part, layout_part, master_part))
+        if not self.slides:
+            raise ValueError("PPTX 中没有幻灯片。")
+
+
+class Deck(Presentation):
+    def warn(self, slide, name, reason):
+        item = {"slide": slide, "object_name": name, "reason": reason}
+        if item not in self.coverage:
+            self.coverage.append(item)
+
+    def _collect(self):
+        super()._collect()
+        self.segments = []
+        self.coverage = []
+        if any(name.startswith("_xmlsignatures/") for name in self.names):
+            raise ValueError("暂不修改带数字签名的 PPTX，请先另存为未签名副本。")
+
+        default_style = self.xml("ppt/presentation.xml").find("p:defaultTextStyle", NS)
+        for index, (part, layout_part, master_part) in enumerate(self.parts, 1):
+            slide = self.xml(part)
             theme_part = self.related(master_part, "theme")
             layout, master, theme = self.xml(layout_part), self.xml(master_part), self.xml(theme_part)
             uncertain = any(self.related(p, "themeOverride") for p in (part, layout_part, master_part) if p)
@@ -326,13 +342,7 @@ class Deck:
                     if any(self._placeholder(s) is None and "".join(s.xpath(".//a:t/text()", namespaces=NS)).strip() for s in visible_shapes):
                         self.warn(index, label, "含独立文字，第一版仅检查其继承样式，不修改独立文字")
             tree = slide.find("p:cSld/p:spTree", NS)
-            if tree is None:
-                raise ValueError("幻灯片结构缺失。")
             self._walk(tree, index, part, layout, master, theme, default_style, uncertain)
-        if not self.slides:
-            raise ValueError("PPTX 中没有幻灯片。")
-        if any(name.startswith("_xmlsignatures/") for name in self.names):
-            raise ValueError("暂不修改带数字签名的 PPTX，请先另存为未签名副本。")
 
     @staticmethod
     def _placeholder(shape):

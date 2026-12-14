@@ -59,3 +59,58 @@ input[aria-expanded=true]+.font-toggle::before { transform:rotate(225deg); margi
 }
 
 .review-reason { display:block; color:#76658c; font-size:10px; max-width:125px; margin-top:5px; line-height:1.5 }
+
+/* Local MCP management */
+#mcp-panel { max-width:680px; max-height:90vh; padding:24px 28px; overflow:auto }
+#mcp-panel .mcp-row { display:flex; align-items:center; justify-content:space-between; gap:14px }
+#mcp-panel p { color:#64756c; font-size:12px; line-height:1.55; margin:5px 0 0 }
+#mcp-panel .button { width:auto; min-height:34px; padding:7px 14px; flex-shrink:0 }
+#mcp-panel .text-button { white-space:nowrap; font-size:12px }
+#mcp-panel .mcp-service { background:#f1f6ef; padding:16px; border-radius:10px; margin:20px 0 }
+#mcp-panel .mcp-client { padding:14px 0; border-bottom:1px solid var(--line); font-size:13px }
+.mcp-client small { display:block; font-size:11px; color:#64756c; margin-top:5px; overflow-wrap:anywhere }
+.mcp-actions { display:flex; align-items:center; flex-shrink:0; gap:12px }
+.mcp-state, #mcp-check { display:inline-block; font-size:12px; margin-left:10px; color:#63756d }
+.mcp-state.registered, #mcp-check.mcp-ok { color:var(--green); font-weight:600 }
+.mcp-state.conflict, .mcp-state.different, .mcp-state.error, .mcp-state.disabled { color:#935420 }
+#mcp-message { font-size:12px; white-space:pre-line; color:var(--green); line-height:1.6; overflow-wrap:anywhere }
+#mcp-message:not(:empty) { margin:14px 0; background:var(--bg); padding:10px 12px; border-radius:6px }
+#mcp-message.mcp-error, #mcp-check.mcp-error { color:#a44932 }
+.mcp-manual { margin-top:18px }
+#mcp-details { margin-top:12px }
+#mcp-details summary { cursor:pointer; color:var(--green); font-size:13px }
+#mcp-details .mcp-row { margin:14px 0 8px }
+#mcp-snippet { display:block; width:100%; min-height:130px; resize:vertical; font:12px/1.6 ui-monospace,monospace; background:var(--bg); border:1px solid var(--line); color:var(--ink); padding:10px; border-radius:6px }
+#dialog-message { overflow-wrap:anywhere }
+@media(max-width:580px) {
+  .top-right .local-badge { display:none }
+  #mcp-panel { padding:18px; width:calc(100% - 20px) }
+  #mcp-panel .mcp-client, #mcp-panel .mcp-service { flex-wrap:wrap; gap:8px }
+  .mcp-actions:empty { display:none }
+}
+
+.check-modes { display:flex; gap:3px; margin-right:auto; padding:3px; background:#f1f4ef; border-radius:9px }
+.check-modes button { background:transparent; padding:7px 14px; font-size:13px; color:#617467; border:0; border-radius:7px }
+.check-modes [aria-pressed=true] { color:var(--green); background:white; box-shadow:0 1px 4px #2b483927; font-weight:600 }
+#number-badge { font-size:11px; color:var(--green) }
+#number-badge.attention { color:#995c24 }
+#number-options { margin-top:18px }
+.number-choices { display:flex; flex-wrap:wrap; gap:12px 26px; font-size:13px }
+.number-choices label { display:flex; gap:5px; align-items:center; cursor:pointer }
+#number-results { margin-top:30px }
+#number-summary { margin:-5px 0 16px; font-size:14px; line-height:1.7 }
+.number-card { overflow:hidden }
+.number-card .toolbar { flex-wrap:wrap; gap:8px; padding:14px 18px }
+.number-card table { min-width:640px }
+.number-card th, .number-card td { padding:13px 16px; font-size:12px; text-align:left; width:auto }
+.number-card th { font-size:11px; color:#5f7468 }
+.number-card .status { font-size:11px }
+.number-card td:first-child { min-width:95px }
+.number-card .status.mismatch { color:#955315 }
+.number-card .status.review { color:#725694 }
+@media(max-width:900px) {
+  .setup .section-heading { flex-wrap:wrap }
+  .setup .section-heading>.hint { display:none }
+  .check-modes { order:3; width:100%; margin:0 }
+  .check-modes button { flex:1; padding:7px 4px }
+}

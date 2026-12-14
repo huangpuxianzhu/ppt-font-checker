@@ -5,6 +5,7 @@ const languages = {zh:'中文',ja:'日文',ko:'韩文',en:'英文'};
 const statuses = {mismatch:'不符合',review:'待确认',fixed:'已修正',ok:'符合',retained:'保留原样',skipped:'已跳过'};
 let file = null, sessionId = null, data = null, filter = 'issues', slide = 0, page = 0, busy = false;
 let selected = new Set();
+let numberMode = false, numberReport = null, numberFilter = 'all';
 const PAGE_SIZE = 60;
 const saved = (()=>{try{return JSON.parse(localStorage.getItem('ppt-font-rules-v1') || '{}')}catch{return {}}})();
 for (const lang of Object.keys(languages)) $('font-'+lang).value = typeof saved[lang] === 'string' ? saved[lang] : '';
@@ -128,6 +129,7 @@ function setBusy(value,label='检查字体 →'){
   for(const button of document.querySelectorAll('main button')) button.disabled=value;
   for(const input of document.querySelectorAll('.setup input,.setup select')) input.disabled=value;
   for(const input of document.querySelectorAll('#results select,#results input')) input.disabled=value;
+  $('check-numbers').textContent=value && numberMode?'正在检查…':'检查页码 →';
   if(!value){$('undo').disabled=!data?.can_undo;if(data)renderRows();refreshSelection();updateRulesWarning();}
 }
 function updateRulesWarning(){const changed=dirty();$('rules-warning').hidden=!changed;if(data){$('export').disabled=busy||changed;$('apply-all').disabled=busy||changed||!data.rows.some(r=>r.status==='mismatch'&&r.fixable);$('apply-selected').disabled=busy||changed||!selected.size;}}
@@ -144,7 +146,7 @@ async function selectFile(next){
   if(data&&data.summary.fixed&&!(await confirmAction('更换文件？','当前有尚未保存的暂存修改。更换文件会清除这些修改。','更换文件')))return;
   const oldId=sessionId;file=next;sessionId=null;data=null;selected.clear();slide=0;page=0;
   $('file-name').textContent=next.name;$('file-meta').textContent=(next.size/1024/1024).toFixed(2)+' MB · 已准备好检查';
-  $('results').hidden=true;$('empty').hidden=false;clearNotice();updateRulesWarning();
+  numberReport=null;numberFilter='all';showMode(numberMode);updateRulesWarning();
   if(oldId)api('/api/sessions/'+oldId,{method:'DELETE'}).catch(()=>{});
 }
 $('file').addEventListener('change',e=>selectFile(e.target.files[0]));
@@ -321,8 +323,8 @@ $('inspect').onclick=async()=>{
   await work(async()=>{
     clearNotice();remember();const query=new URLSearchParams({filename:file.name,rules:JSON.stringify(rules()),primary:$('primary').value});
     const response=await api('/api/open?'+query,{method:'POST',body:file,headers:{'Content-Type':'application/octet-stream'}});
-    const oldId=sessionId;data=await response.json();Object.assign(lastRules,data.rules);sessionId=data.session_id;if(oldId)api('/api/sessions/'+oldId,{method:'DELETE'}).catch(()=>{});
-    selected.clear();slide=0;page=0;filter='issues';render();notice('检查完成。'+data.summary.verdict+'。');
+    const oldId=sessionId;data=await response.json();numberReport=data.page_numbers;numberFilter='all';renderNumbers();Object.assign(lastRules,data.rules);sessionId=data.session_id;if(oldId)api('/api/sessions/'+oldId,{method:'DELETE'}).catch(()=>{});
+    selected.clear();slide=0;page=0;filter='issues';render();notice('检查完成。'+data.summary.verdict+'。页码结果可在「页码检查」中查看。');
   },'正在检查…');
 };
 function filteredRows(){return data?data.rows.filter(row=>(!slide||row.slide===slide)&&(filter==='all'||(filter==='issues'?['mismatch','review'].includes(row.status):row.status===filter))):[];}
@@ -415,3 +417,207 @@ $('export').onclick=()=>work(async()=>{const response=await api(`/api/sessions/$
 $('report').onclick=()=>work(async()=>{const response=await api(`/api/sessions/${sessionId}/report`);await saveResponse(response,data.filename.slice(0,-5)+'_字体检查报告.csv');notice('检查报告已生成并交给浏览器保存。');},'正在导出报告…');
 $('exit').onclick=async()=>{if(busy)return;if(!(await confirmAction('退出工具？','退出后会清除当前会话和暂存修改。请先另存为需要保留的文件。','退出')))return;try{await api('/api/shutdown',{method:'POST'});notice('工具已退出，可以关闭此页面。');setBusy(true,'工具已退出');$('exit').disabled=true;}catch(error){notice(error.message,true);}};
 window.addEventListener('beforeunload',event=>{if(data?.summary.fixed){event.preventDefault();event.returnValue='';}});
+
+// MCP settings are independent of the current presentation.
+(() => {
+  const panel = $('mcp-panel'), message = $('mcp-message'), check = $('mcp-check');
+  const format = $('mcp-format'), snippet = $('mcp-snippet'), copyNote = $('mcp-copy-note');
+  const labels = {register:'注册', update:'更新路径', remove:'取消注册'};
+  let model, pending = false;
+
+  function feedback(text, error=false) {
+    message.textContent = text;
+    message.classList.toggle('mcp-error', error);
+  }
+  function preview() {
+    snippet.value = model?.[format.value] || '';
+    $('mcp-copy').textContent = format.value === 'prompt' ? '复制提示词' : '复制配置';
+    copyNote.textContent = format.value === 'prompt' ? '' : '手动配置时仅合并本工具条目，请保留其他服务。';
+  }
+  async function run(action) {
+    if (pending) return;
+    pending = true;
+    feedback('');
+    for (const b of panel.querySelectorAll('button:not(#mcp-close)')) b.disabled = true;
+    try {
+      await action();
+    } catch (error) {
+      feedback(error.message, true);
+    } finally {
+      pending = false;
+      for (const b of panel.querySelectorAll('button')) b.disabled = false;
+      for (const id of ['mcp-test','mcp-copy','mcp-prompt']) $(id).disabled = !model?.available;
+    }
+  }
+  async function load() {
+    model = null;
+    $('mcp-clients').replaceChildren();
+    preview();
+    feedback('正在读取本机配置…');
+    model = await (await api('/api/mcp')).json();
+    feedback(model.available ? '' : '缺少 MCP 组件，请检查安装目录。', !model.available);
+    for (const client of model.clients) {
+      const row = elem('div', undefined, 'mcp-row mcp-client');
+      const details = elem('div'), buttons = elem('div', undefined, 'mcp-actions');
+      details.append(elem('b', client.name), elem('span', client.label, 'mcp-state '+client.status),
+                     elem('small', client.path));
+      for (const operation of client.actions) {
+        const button = elem('button', labels[operation], operation === 'remove' ? 'text-button' : 'button');
+        button.onclick = () => changeClient(client, operation);
+        buttons.append(button);
+      }
+      row.append(details, buttons);
+      $('mcp-clients').append(row);
+    }
+    preview();
+  }
+  async function changeClient(client, operation) {
+    const label = labels[operation];
+    const description = {
+      register:'添加 ppt-font-checker，让该客户端能启动本机字体服务。',
+      update:'将 ppt-font-checker 的启动路径更新为当前组件的路径。',
+      remove:'删除 ppt-font-checker 的整个配置条目，保留其他服务和已生成的文件。'
+    }[operation];
+    if (!await confirmAction(client.name+' · '+label, description+'\n\n'+client.path+
+          '\n\n已有配置会先在同一目录备份。备份可能包含密钥，请妥善保管。',label)) return;
+    await run(async () => {
+      const response = await api('/api/mcp/clients/'+client.id, {method:'POST',
+        headers:{'Content-Type':'application/json'}, body:JSON.stringify({operation,revision:client.revision})});
+      const result = await response.json();
+      await load();
+      feedback(label+'成功，请重启 '+client.name+'。'+(result.backup?'\n备份已保存至 '+result.backup:''));
+    });
+  }
+  async function copy(key, inline=false) {
+    if (!model?.[key]) return;
+    const text = key === 'prompt' ? '已复制免注册提示词。' : '已复制配置。';
+    try {
+      await navigator.clipboard.writeText(model[key]);
+      if (inline) copyNote.textContent = text;
+      else feedback(text);
+    } catch {
+      format.value = key;
+      preview();
+      $('mcp-details').open = true;
+      snippet.focus();
+      snippet.select();
+      copyNote.textContent = '浏览器未允许自动复制。内容已选中，请按 ⌘C 或 Ctrl+C。';
+    }
+  }
+  function open() {
+    panel.showModal();
+    if (pending) return;
+    $('mcp-details').open = false;
+    check.textContent = '待测试';
+    check.className = '';
+    run(load);
+  }
+  $('open-mcp').onclick = open;
+  $('mcp-close').onclick = () => panel.close();
+  $('mcp-refresh').onclick = () => run(load);
+  $('mcp-test').onclick = () => run(async () => {
+    check.className = '';
+    check.textContent = '正在测试…';
+    try {
+      const result = await (await api('/api/mcp/test',{method:'POST'})).json();
+      check.textContent = '连接正常 · '+result.tools.length+' 个工具可用';
+      check.className = 'mcp-ok';
+    } catch (error) {
+      check.textContent = '测试失败';
+      check.className = 'mcp-error';
+      throw error;
+    }
+  });
+  format.onchange = preview;
+  $('mcp-copy').onclick = () => copy(format.value,true);
+  $('mcp-prompt').onclick = () => copy('prompt');
+  if (location.hash === '#mcp') open();
+})();
+
+const numberLabels = {all:'全部',missing:'未检测到',review:'待确认',present:'已有页码'};
+function showMode(numbers) {
+  numberMode = numbers;
+  clearNotice();
+  $('font-mode').setAttribute('aria-pressed',String(!numbers));
+  $('number-mode').setAttribute('aria-pressed',String(numbers));
+  for (const id of ['font-options','open-settings','font-footer']) $(id).hidden=numbers;
+  for (const id of ['number-options','number-footer']) $(id).hidden=!numbers;
+  $('empty').hidden=numbers || !!data;
+  $('results').hidden=numbers || !data;
+  renderNumbers();
+}
+function includedSlides() {
+  return numberReport.items.filter(row => !($('omit-first').checked && row.number===1)
+                                        && !($('omit-hidden').checked && row.hidden));
+}
+function numberColumns(row) {
+  return ['第 '+row.number+' 页'+(row.hidden?' · 隐藏':''),numberLabels[row.status],
+          row.expected,row.value||'—',row.source||'—',row.detail];
+}
+function renderNumbers() {
+  $('number-results').hidden=!numberMode || !numberReport;
+  $('number-empty').hidden=!numberMode || !!numberReport;
+  const badge=$('number-badge');
+  badge.textContent='';
+  if (!numberReport) {
+    $('number-rows').replaceChildren();
+    return;
+  }
+  const rows=includedSlides();
+  const counts={all:rows.length,missing:0,present:0,review:0};
+  for (const row of rows) counts[row.status]++;
+  badge.textContent=!rows.length?'':counts.missing?' · '+counts.missing+' 页未检测到':
+                    counts.review?' · '+counts.review+' 页待确认':' · 全部识别';
+  badge.classList.toggle('attention',!!(counts.missing || counts.review));
+  if (!numberMode) return;
+  $('number-range').textContent='起始编号 '+numberReport.start+' · 跳过 '+(numberReport.slides-rows.length)+' 页';
+  $('number-summary').textContent=!rows.length?'当前范围没有可检查的页面，请调整跳过选项。':
+    counts.present===rows.length?'检查的 '+rows.length+' 页均识别到页码。':
+    '已检查 '+rows.length+' 页，其中 '+counts.present+' 页已有页码，'+counts.missing+' 页未检测到，'+counts.review+' 页待确认。';
+  for (const button of document.querySelectorAll('[data-number]')) {
+    const key=button.dataset.number, active=key===numberFilter;
+    button.textContent=numberLabels[key]+' '+counts[key];
+    button.classList.toggle('active',active);
+    button.setAttribute('aria-pressed',String(active));
+  }
+  const visible=rows.filter(row=>numberFilter==='all'||row.status===numberFilter);
+  const fragment=document.createDocumentFragment();
+  for (const row of visible) {
+    const tr=elem('tr');
+    numberColumns(row).forEach((value,i)=>{
+      const td=elem('td');
+      if (i===1) td.append(elem('span',value,'status '+(row.status==='missing'?'mismatch':row.status)));
+      else td.textContent=value;
+      tr.append(td);
+    });
+    fragment.append(tr);
+  }
+  $('number-rows').replaceChildren(fragment);
+  $('number-none').hidden=!!visible.length;
+  $('number-rows').closest('.table-scroll').scrollTop=0;
+}
+$('font-mode').onclick=()=>showMode(false);
+$('number-mode').onclick=()=>showMode(true);
+for (const id of ['omit-first','omit-hidden']) $(id).onchange=renderNumbers;
+for (const button of document.querySelectorAll('[data-number]')) {
+  button.onclick=()=>{numberFilter=button.dataset.number;renderNumbers();};
+}
+$('check-numbers').onclick=async()=>{
+  if(!file)return notice('请先选择一份 PPTX 文件。',true);
+  await work(async()=>{
+    clearNotice();
+    const response=await api('/api/page-numbers?'+new URLSearchParams({filename:file.name}),
+        {method:'POST',body:file,headers:{'Content-Type':'application/octet-stream'}});
+    numberReport=await response.json();
+    numberFilter='all';
+    renderNumbers();
+  });
+};
+$('number-export').onclick=async()=>{
+  const rows=includedSlides();
+  if(!rows.length)return notice('当前范围没有可导出的页面。',true);
+  const headers=[...document.querySelectorAll('#number-results th')].map(th=>th.textContent);
+  const csv=[headers,...rows.map(numberColumns)].map(row=>row.map(value=>'"'+String(value).replaceAll('"','""')+'"').join(',')).join('\r\n');
+  await saveResponse(new Response(new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8'})),file.name.slice(0,-5)+'_页码检查报告.csv');
+  notice('已导出检查范围内全部 '+rows.length+' 页的页码报告。');
+};

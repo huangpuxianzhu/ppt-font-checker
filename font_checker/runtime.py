@@ -14,7 +14,15 @@ from .file_lock import exclusive_file_lock
 
 def bridge_command():
     if getattr(sys, "frozen", False):
-        return [sys.executable]
+        exe = Path(sys.executable).resolve()
+        if exe.stem == "PPTFontCheckerBridge":
+            return [str(exe)]
+        kit = exe.parents[3] if sys.platform == "darwin" else exe.parents[1]
+        name = "PPTFontCheckerBridge" + (".exe" if sys.platform == "win32" else "")
+        return [str(kit / "PPTFontCheckerBridge" / name)]
+    script = Path(__file__).resolve().parents[1] / "scripts" / "bridge_entry.py"
+    if script.is_file():
+        return [sys.executable, str(script)]
     return [sys.executable, "-m", "font_checker.bridge"]
 
 
