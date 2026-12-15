@@ -42,7 +42,7 @@ async def verify_mcp(bridge,environment,sample):
         async with ClientSession(read,write) as client:
             await client.initialize()
             listing=await client.list_tools()
-            assert len(listing.tools)==7
+            assert len(listing.tools)==8
             def payload(result):
                 assert not result.isError,result.content
                 return result.structuredContent or json.loads(result.content[0].text)
@@ -56,7 +56,7 @@ async def verify_mcp(bridge,environment,sample):
             exported=payload(await client.call_tool('export_font_pptx',{'task_id':task}))
             assert exported['verification']['verified']
             assert Deck(Path(exported['output_path']).read_bytes()).report(RULES)['summary']['mismatch']==0
-            print('Frozen MCP: 7 tools discovered, inspection/fix/export/reopen passed.')
+            print('Frozen MCP: 8 tools discovered, inspection/fix/export/reopen passed.')
 
 
 def main():
@@ -80,7 +80,7 @@ def main():
             headers={'X-Session-Token':connection['token'],'Origin':EXTENSION_ORIGIN}
             probe = Request(connection['base'] + '/api/mcp/test', headers=headers, method='POST')
             with urlopen(probe, timeout=25) as response:
-                assert len(json.load(response)['tools']) == 7
+                assert len(json.load(response)['tools']) == 8
             settings={lang:{'options':[], 'default':''} for lang in RULES}
             settings['zh']={'options':['Personal Sans'], 'default':'Personal Sans'}
             fonts_url=connection['base']+'/api/fonts'

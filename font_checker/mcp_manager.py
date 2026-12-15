@@ -21,7 +21,7 @@ from .paths import data_dir
 from .runtime import bridge_command
 
 NAME = "ppt-font-checker"
-TOOLS = {"inspect_page_numbers", "inspect_fonts", "read_font_issues", "update_font_items", "fix_all_fonts",
+TOOLS = {"get_font_settings", "inspect_page_numbers", "inspect_fonts", "read_font_issues", "update_font_items", "fix_all_fonts",
          "undo_font_changes", "export_font_pptx"}
 
 

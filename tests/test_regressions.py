@@ -8,6 +8,7 @@ import unittest
 from zipfile import ZipFile
 
 from font_checker.engine import Deck
+from font_checker.font_settings import empty_settings, font_settings_snapshot, resolve_rules
 from font_checker.page_numbers import inspect_bytes
 from font_checker.runtime import write_connection
 from font_checker.session import Session, apply_action
@@ -199,6 +200,31 @@ class RegressionTests(unittest.TestCase):
                     os.environ.pop("PPT_FONT_CHECKER_HOME", None)
                 else:
                     os.environ["PPT_FONT_CHECKER_HOME"] = old
+
+    def test_partial_font_override_and_settings_snapshot(self):
+        import json
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            settings = empty_settings()
+            settings["zh"] = {"default": "SimSun", "options": []}
+            settings["en"] = {"default": "Custom Sans", "options": ["Custom Sans"]}
+            (folder / "fonts.json").write_text(json.dumps(settings), "utf-8")
+            (folder / "preferences.json").write_text(json.dumps({"rules": RULES, "primary": "ja"}), "utf-8")
+
+            snap = font_settings_snapshot(folder)
+            self.assertTrue(snap["ready"])
+            self.assertEqual(snap["last_primary_language"], "ja")
+            self.assertEqual(snap["effective_defaults"], {**RULES, "zh": "SimSun", "en": "Custom Sans"})
+
+            # Partial override only replaces zh; other languages keep saved defaults, and files are untouched.
+            merged = resolve_rules(folder, {"zh": "Noto Sans CJK SC"})
+            self.assertEqual(merged, {**RULES, "zh": "Noto Sans CJK SC", "en": "Custom Sans"})
+            self.assertEqual(font_settings_snapshot(folder)["effective_defaults"]["zh"], "SimSun")
+
+            # Full override works even in an empty config directory.
+            with TemporaryDirectory() as empty_dir:
+                self.assertEqual(resolve_rules(Path(empty_dir), RULES), RULES)
+                self.assertFalse(font_settings_snapshot(Path(empty_dir))["ready"])
 
 
 if __name__ == "__main__":

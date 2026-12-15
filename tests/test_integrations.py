@@ -113,7 +113,7 @@ class MCPProtocolTests(unittest.IsolatedAsyncioTestCase):
             original=presentation_bytes(('中文 120',),language='zh-CN');path.write_bytes(original)
             async with self.connect(home) as client:
                 listing=await client.list_tools()
-                self.assertEqual({tool.name for tool in listing.tools},{'inspect_page_numbers','inspect_fonts','read_font_issues','update_font_items','fix_all_fonts','undo_font_changes','export_font_pptx'})
+                self.assertEqual({tool.name for tool in listing.tools},{'get_font_settings','inspect_page_numbers','inspect_fonts','read_font_issues','update_font_items','fix_all_fonts','undo_font_changes','export_font_pptx'})
                 inspected=self.payload(await client.call_tool('inspect_fonts',{'input_path':str(path),'fonts':RULES}))
                 task=inspected['task_id']
                 page=self.payload(await client.call_tool('read_font_issues',{'task_id':task,'limit':1}))
@@ -146,9 +146,14 @@ class MCPProtocolTests(unittest.IsolatedAsyncioTestCase):
             (home/'preferences.json').write_text(json.dumps({'rules':RULES}))
             async with self.connect(home) as client:
                 args = {'input_path':str(path)}
+                settings_info = self.payload(await client.call_tool('get_font_settings', {}))
+                self.assertTrue(settings_info['ready'])
+                self.assertEqual(settings_info['effective_defaults'], {**RULES, 'en':'Example Sans'})
                 implicit = self.payload(await client.call_tool('inspect_fonts', args))
+                partial = self.payload(await client.call_tool('inspect_fonts', {**args,'fonts':{'zh':'SimSun'}}))
                 explicit = self.payload(await client.call_tool('inspect_fonts', {**args,'fonts':RULES}))
                 self.assertEqual(implicit['rules'], {**RULES, 'en':'Example Sans'})
+                self.assertEqual(partial['rules'], {**RULES, 'zh':'SimSun', 'en':'Example Sans'})
                 self.assertEqual(explicit['rules'], RULES)
 
     async def test_ambiguous_han_not_auto_fixed(self):

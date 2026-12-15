@@ -89,7 +89,7 @@ def verify_desktop(binary, temp):
         with urlopen(url + "/", timeout=5) as res:
             assert b'/static/app.js' in res.read()
         with urlopen(Request(url + "/api/mcp/test", headers=headers, method="POST"), timeout=25) as res:
-            assert len(json.load(res)["tools"]) == 7
+            assert len(json.load(res)["tools"]) == 8
         with urlopen(Request(url + "/api/shutdown", headers=headers, method="POST"), timeout=5):
             pass
         assert process.wait(timeout=20) == 0

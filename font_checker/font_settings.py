@@ -46,8 +46,15 @@ def read_settings(path: Path):
 
 
 def default_rules(directory: Path):
+    return resolve_rules(directory)
+
+
+def resolve_rules(directory: Path, overrides: dict | None = None):
+    provided = {lang: name for lang, name in (overrides or {}).items() if name is not None}
+    if set(provided) == set(LANGUAGES):
+        return validate_rules(provided)
     settings = read_settings(directory / "fonts.json")
-    rules = {lang: item["default"] for lang, item in settings.items()}
+    rules = {lang: provided.get(lang) or settings[lang]["default"] for lang in LANGUAGES}
     if not all(rules.values()):
         try:
             saved = json.loads((directory / "preferences.json").read_text("utf-8"))
@@ -55,4 +62,25 @@ def default_rules(directory: Path):
         except (OSError, ValueError, KeyError, TypeError) as exc:
             raise ValueError("请先设置四种默认字体，或为 inspect_fonts 指定 fonts 参数。") from exc
         rules = {lang: name or last[lang] for lang, name in rules.items()}
-    return rules
+    return validate_rules(rules)
+
+
+def font_settings_snapshot(directory: Path):
+    settings = read_settings(directory / "fonts.json")
+    last_rules = None
+    last_primary = None
+    try:
+        saved = json.loads((directory / "preferences.json").read_text("utf-8"))
+        last_rules = validate_rules(saved["rules"])
+        if saved.get("primary") in LANGUAGES:
+            last_primary = saved["primary"]
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    effective = {lang: settings[lang]["default"] or (last_rules[lang] if last_rules else "") for lang in LANGUAGES}
+    return {
+        "effective_defaults": effective,
+        "ready": all(effective.values()),
+        "last_primary_language": last_primary,
+        "fonts": settings,
+        "builtins": BUILTINS,
+    }

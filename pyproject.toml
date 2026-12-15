@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ppt-font-checker"
-version = "0.3.2"
+version = "0.3.3"
 description = "Offline PPTX font inspection and repair for Chinese, Japanese, Korean and English"
 requires-python = ">=3.11"
 dependencies = ["lxml>=5.0,<7", "fastapi>=0.111,<1", "uvicorn>=0.30,<1", "tomlkit>=0.13,<1"]

@@ -5,12 +5,12 @@ from mcp.types import ToolAnnotations
 from pydantic import BaseModel, ConfigDict, Field
 from .task_store import TaskStore, pptx_path
 from .page_numbers import inspect_bytes
-from .font_settings import default_rules
+from .font_settings import font_settings_snapshot, resolve_rules
 from .paths import data_dir
 
 mcp = FastMCP("ppt-font-checker", instructions=(
     "Use inspect_page_numbers independently to check slide numbering. "
-    "Inspect and repair fonts in local PPTX files. Start with inspect_fonts, then read_font_issues. "
+    "Inspect and repair fonts in local PPTX files. Use get_font_settings to check saved default and candidate fonts before inspecting. Start with inspect_fonts (fonts may omit any language to use saved defaults), then read_font_issues. "
     "Chinese, Japanese, Korean and English have separate target fonts. Skip embedded English, numbers and punctuation when the local CJK body is compliant. Otherwise follow the body font and "
     "do not force them to English. English labels follow the nearest CJK group. On CJK-majority slides also accept ungrouped English in the page body font. Confirm ambiguous language using update_font_items before fixing. "
     "fix_all_fonts skips unresolved and retained items. Use set_target in update_font_items for items with known language and unknown source font (can_set_target=true). export_font_pptx always creates a new file, "
@@ -22,20 +22,27 @@ mcp = FastMCP("ppt-font-checker", instructions=(
 
 class FontRules(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    zh: str = Field(min_length=1, max_length=100, description="中文目标字体")
-    ja: str = Field(min_length=1, max_length=100, description="日文目标字体")
-    ko: str = Field(min_length=1, max_length=100, description="韩文目标字体")
-    en: str = Field(min_length=1, max_length=100, description="独立英文的目标字体。英文标签随最近的中日韩组合，无组合时也接受中日韩页面主体字体。")
+    zh: str | None = Field(default=None, min_length=1, max_length=100, description="中文目标字体（可省略，默认使用本机设置）")
+    ja: str | None = Field(default=None, min_length=1, max_length=100, description="日文目标字体（可省略，默认使用本机设置）")
+    ko: str | None = Field(default=None, min_length=1, max_length=100, description="韩文目标字体（可省略，默认使用本机设置）")
+    en: str | None = Field(default=None, min_length=1, max_length=100, description="独立英文的目标字体（可省略，默认使用本机设置）。英文标签随最近的中日韩组合，无组合时也接受中日韩页面主体字体。")
 
 
 write_annotations = ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=False)
 read_annotations = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False)
 
 
+@mcp.tool(annotations=read_annotations)
+def get_font_settings() -> dict:
+    """只读查询本机当前生效的默认字体、自定义候选字体与内置字体列表，不会修改任何设置或文件。"""
+    return font_settings_snapshot(data_dir())
+
+
 @mcp.tool(annotations=write_annotations)
 def inspect_fonts(input_path: str, fonts: FontRules | None = None, primary_language: Literal["zh", "ja", "ko", "en"] = "zh") -> dict:
-    """检测本机绝对路径的 PPTX，保存原稿副本并返回 task_id、统计和覆盖范围。不会改动原文件。省略 fonts 时使用本机各语言默认字体，未指定的语言沿用上次界面检查所用字体。"""
-    rules = fonts.model_dump() if fonts is not None else default_rules(data_dir())
+    """检测本机绝对路径的 PPTX，保存原稿副本并返回 task_id、统计和覆盖范围。不会改动原文件。fonts 可省略或只提供部分语言（临时覆盖本次检查，不修改本机默认设置），未指定的语言沿用本机默认字体或上次界面检查所用字体。"""
+    overrides = fonts.model_dump(exclude_none=True) if fonts is not None else None
+    rules = resolve_rules(data_dir(), overrides)
     return TaskStore().inspect(input_path, rules, primary_language)
 
 

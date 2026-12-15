@@ -66,7 +66,7 @@ class TaskStore:
             raise ValueError("任务不存在；请先调用 inspect_fonts。")
         with exclusive_file_lock(directory / ".lock"):
             state = json.loads((directory / "state.json").read_text("utf-8"))
-            if state.get("version") not in {__version__, "0.3.0", "0.2.9", "0.2.8", "0.2.7", "0.2.6", "0.2.5", "0.2.4", "0.2.3", "0.2.2", "0.2.1"}:
+            if state.get("version") not in {__version__, "0.3.2", "0.3.1", "0.3.0", "0.2.9", "0.2.8", "0.2.7", "0.2.6", "0.2.5", "0.2.4", "0.2.3", "0.2.2", "0.2.1"}:
                 raise ValueError("此任务由其他版本生成，请重新检测原文件。")
             deck = Deck((directory / "original.pptx").read_bytes(), state["primary"])
             if state.get("version") != __version__:
