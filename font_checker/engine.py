@@ -153,19 +153,26 @@ def split_text(text, context, tag, primary, body_context="", shape_context="", *
     scripts = [script_of(c) for c in text]
     context_scripts = {script_of(c) for c in context}
     east_tag = language_tag(tag)
-    han_language = east_tag if east_tag in {"zh", "ja", "ko"} else None
-    source = "文档语言标记" if han_language else ""
-    if not han_language:
-        hints = context_scripts & {"ja", "ko"}
-        if len(hints) == 1:
-            han_language = next(iter(hints))
-            source = "同段文字"
-        elif not hints and language_tag(alt_tag) in {"zh", "ja", "ko"}:
-            han_language = language_tag(alt_tag)
-            source = "备用语言标记（" + alt_tag + "）"
-        elif not hints and primary in {"zh", "ja", "ko"} and context_scripts & FOLLOW_SCRIPTS:
-            han_language = primary
-            source = "混排汉字参考文档主要语言"
+    hints = context_scripts & {"ja", "ko"}
+    body_hints = {script_of(c) for c in body_context} & {"ja", "ko"}
+    if len(hints) == 1:
+        han_language = next(iter(hints))
+        source = "同段文字"
+    elif east_tag in {"zh", "ja", "ko"} and primary in {"ja", "ko"} and east_tag != primary and body_hints == {primary}:
+        han_language = primary
+        source = "同文本框文字"
+    elif east_tag in {"zh", "ja", "ko"}:
+        han_language = east_tag
+        source = "文档语言标记"
+    elif not hints and language_tag(alt_tag) in {"zh", "ja", "ko"}:
+        han_language = language_tag(alt_tag)
+        source = "备用语言标记（" + alt_tag + "）"
+    elif not hints and primary in {"zh", "ja", "ko"} and context_scripts & FOLLOW_SCRIPTS:
+        han_language = primary
+        source = "混排汉字参考文档主要语言"
+    else:
+        han_language = None
+        source = ""
     follow_language = primary
     follow_source = "文档主要语言"
     for scope, label in ((context, "同段主体"), (body_context, "所在文本框或单元格主体"),
@@ -778,7 +785,11 @@ class Deck(Presentation):
                     if props is None:
                         props = ET.Element(q("a:rPr"))
                         clone.insert(0, props)
-                    if manual_language:
+                    if manual_language or (
+                        language in {"zh", "ja", "ko"}
+                        and language_tag(props.get("lang")) in {"zh", "ja", "ko"}
+                        and language_tag(props.get("lang")) != language
+                    ):
                         props.set("lang", LANG_TAGS[language])
                     # Explicit script slots prevent language-dependent font fallback.
                     for slot in ("latin", "ea"):

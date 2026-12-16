@@ -226,6 +226,40 @@ class RegressionTests(unittest.TestCase):
                 self.assertEqual(resolve_rules(Path(empty_dir), RULES), RULES)
                 self.assertFalse(font_settings_snapshot(Path(empty_dir))["ready"])
 
+    def test_kana_context_overrides_stale_zh_lang_tag(self):
+        slide = (
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"'
+            ' xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">'
+            '<p:cSld><p:spTree>'
+            '<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>'
+            '<p:sp><p:nvSpPr><p:cNvPr id="2" name="Box"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>'
+            '<p:txBody><a:bodyPr/><a:lstStyle/>'
+            '<a:p><a:r><a:rPr lang="zh-CN"><a:ea typeface="微软雅黑"/><a:latin typeface="微软雅黑"/></a:rPr>'
+            '<a:t>製品 | 機能アーキテクチャ</a:t></a:r></a:p>'
+            '<a:p><a:r><a:rPr lang="zh-CN"><a:ea typeface="微软雅黑"/><a:latin typeface="微软雅黑"/></a:rPr>'
+            '<a:t>機能概要</a:t></a:r></a:p>'
+            '</p:txBody></p:sp>'
+            '</p:spTree></p:cSld></p:sld>'
+        )
+        deck = Deck(_build_pptx(slide), primary="ja")
+        session = Session(deck, "ja_translated.pptx", RULES)
+        rows = session.report()["rows"]
+        self.assertTrue(all(r["language"] == "ja" for r in rows), [(r["text"], r["language"], r["language_source"]) for r in rows])
+        self.assertTrue(all(r["expected"] == RULES["ja"] for r in rows))
+        apply_action(session, {"operation": "apply_all"})
+        out, ver = deck.export(RULES, session.actions)
+        self.assertTrue(ver["verified"])
+        reopened = Deck(out, primary="ja")
+        self.assertEqual(reopened.report(RULES)["summary"]["mismatch"], 0)
+        text_langs = [
+            (r.findtext("a:t", default="", namespaces={"a": "http://schemas.openxmlformats.org/drawingml/2006/main"}),
+             r.find("a:rPr", {"a": "http://schemas.openxmlformats.org/drawingml/2006/main"}).get("lang"))
+            for r in reopened.xml("ppt/slides/slide1.xml").xpath("//a:r", namespaces={"a": "http://schemas.openxmlformats.org/drawingml/2006/main"})
+        ]
+        cjk_langs = [lang for text, lang in text_langs if text.strip() != "|"]
+        self.assertEqual(cjk_langs, ["ja-JP", "ja-JP", "ja-JP"])
+
 
 if __name__ == "__main__":
     unittest.main()
