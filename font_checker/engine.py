@@ -153,9 +153,13 @@ def split_text(text, context, tag, primary, body_context="", shape_context="", *
     scripts = [script_of(c) for c in text]
     context_scripts = {script_of(c) for c in context}
     east_tag = language_tag(tag)
+    run_hints = set(scripts) & {"ja", "ko"}
     hints = context_scripts & {"ja", "ko"}
     body_hints = {script_of(c) for c in body_context} & {"ja", "ko"}
-    if len(hints) == 1:
+    if len(run_hints) == 1:
+        han_language = next(iter(run_hints))
+        source = "同段文字"
+    elif len(hints) == 1 and (hints == {"ja"} or (primary in {"ja", "ko"} and hints == {primary})):
         han_language = next(iter(hints))
         source = "同段文字"
     elif east_tag in {"zh", "ja", "ko"} and primary in {"ja", "ko"} and east_tag != primary and body_hints == {primary}:
@@ -164,6 +168,9 @@ def split_text(text, context, tag, primary, body_context="", shape_context="", *
     elif east_tag in {"zh", "ja", "ko"}:
         han_language = east_tag
         source = "文档语言标记"
+    elif len(hints) == 1:
+        han_language = next(iter(hints))
+        source = "同段文字"
     elif not hints and language_tag(alt_tag) in {"zh", "ja", "ko"}:
         han_language = language_tag(alt_tag)
         source = "备用语言标记（" + alt_tag + "）"

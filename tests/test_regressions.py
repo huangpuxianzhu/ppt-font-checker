@@ -260,6 +260,25 @@ class RegressionTests(unittest.TestCase):
         cjk_langs = [lang for text, lang in text_langs if text.strip() != "|"]
         self.assertEqual(cjk_langs, ["ja-JP", "ja-JP", "ja-JP"])
 
+    def test_separate_hangul_run_does_not_override_zh_han_in_zh_primary(self):
+        slide = (
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"'
+            ' xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">'
+            '<p:cSld><p:spTree>'
+            '<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>'
+            '<p:sp><p:nvSpPr><p:cNvPr id="2" name="Box"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>'
+            '<p:txBody><a:bodyPr/><a:lstStyle/><a:p>'
+            '<a:r><a:rPr lang="zh-CN"><a:ea typeface="SimHei"/></a:rPr><a:t>中文标题</a:t></a:r>'
+            '<a:r><a:rPr lang="zh-CN"><a:ea typeface="SimHei"/></a:rPr><a:t>가</a:t></a:r>'
+            '<a:r><a:rPr lang="zh-CN"><a:latin typeface="Calibri"/></a:rPr><a:t>KPI</a:t></a:r>'
+            '<a:r><a:rPr lang="zh-CN"><a:latin typeface="Calibri"/></a:rPr><a:t>%</a:t></a:r>'
+            '</a:p></p:txBody></p:sp>'
+            '</p:spTree></p:cSld></p:sld>'
+        )
+        rows = Deck(_build_pptx(slide), primary="zh").report(RULES)["rows"]
+        self.assertEqual([r["language"] for r in rows], ["zh", "ko", "zh", "zh"])
+
 
 if __name__ == "__main__":
     unittest.main()
